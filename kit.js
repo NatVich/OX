@@ -114,5 +114,263 @@
 
   const rand = a => a[Math.floor(Math.random() * a.length)];
 
-  window.Kit = { store, sfx, bindSound, reduceMotion, replay, confetti, disc, rand };
+  // ---- Shared flow for turn-based games ----
+  // A game supplies its board, rules and computer player. This handles the rest: 2 players or
+  // vs computer, levels, saved scores, whose turn it is, the message area, and the next round.
+  //
+  // cfg: key, notes {easy, medium, hard}, setup(S), load(S, saved) -> bool, draw(S, info, G),
+  //      apply(S, move, G) -> { again, wait, after, note, last }, result(S) -> null | { p },
+  //      fresh(S), cpuMove(S, level), and optionally canMove(S, p), tally(S), note(S, G),
+  //      cpuDelay(S), onEnd(S, result), eraseMs.
+  function game(cfg) {
+    const $ = id => document.getElementById(id);
+    const mainEl = document.querySelector('main'), statusEl = $('status'), boardEl = $('board');
+    const NAME = { b: 'Blue', r: 'Red' };
+    const other = p => p === 'b' ? 'r' : 'b';
+    const blankScore = () => ({ b: 0, r: 0, D: 0 });
+    let S, busy = false, erasing = false, enter = true, autoTimer, cpuTimer, waitTimer;
+    let countdown = 0, endedAt = 0, statusKey = '', round = 0, flash = '', tallyEls = null;
+    const scoreKey = () => S.mode === 'cpu' ? S.level : '2p';
+    const score = () => S.scores[scoreKey()];
+    const cpuTurn = () => S.mode === 'cpu' && S.turn === 'r';
+    const canAct = () => !busy && !erasing && !S.over && !cpuTurn();
+    const save = () => store.save(cfg.key, S);
+    const passNote = p => S.mode === 'cpu'
+      ? (p === 'b' ? 'You can’t move, so the computer goes again.' : 'The computer can’t move, so you go again.')
+      : `${NAME[p]} can’t move, so ${NAME[other(p)]} goes again.`;
+
+    const G = {
+      get S() { return S; },
+      NAME, other, cpuTurn, canAct, play, start,
+      // Call first in a tap handler. False means ignore the tap (any feedback is already given).
+      guard() {
+        if (erasing || busy || S.over) return false;
+        if (cpuTurn()) { replay(statusEl.querySelector('.big'), 'nudge'); sfx('nope'); return false; }
+        return true;
+      },
+      nope(el) { replay(el, 'nope'); sfx('nope'); },
+      say(text) { flash = text; renderStatus(); },
+      who: p => S.mode === 'cpu' ? (p === 'b' ? 'you' : 'the computer') : NAME[p]
+    };
+
+    // Play a move for whoever's turn it is (the player's tap or the computer's choice).
+    function play(m) {
+      const r = cfg.apply(S, m, G) || {};
+      flash = r.note || '';
+      busy = true;
+      render(r.last);
+      const done = () => {
+        if (r.after) { const n = r.after(S); if (typeof n === 'string') flash = n; }
+        const res = cfg.result(S);
+        if (res) { finish(res); return; }
+        if (!r.again) S.turn = other(S.turn);
+        if (cfg.canMove && !cfg.canMove(S, S.turn)) { flash = passNote(S.turn); S.turn = other(S.turn); }
+        busy = false;
+        render(); save(); maybeCpu();
+      };
+      clearTimeout(waitTimer);
+      if (r.wait) waitTimer = setTimeout(done, r.wait); else done();
+    }
+
+    function finish(res) {
+      S.over = { p: res.p };
+      score()[res.p || 'D']++;
+      S.nextStarter = res.p ? other(res.p) : other(S.starter);
+      endedAt = Date.now(); busy = false; flash = '';
+      render(); save();
+      replay($(res.p ? 'n-' + res.p : 'n-d'), 'bump');
+      const cpu = S.mode === 'cpu';
+      if (!res.p) {
+        if (cpu && S.level === 'hard') { sfx('win'); confetti(boardEl); }   // a draw against Hard counts as a win
+        else { sfx('draw'); replay(boardEl, 'shrug'); }
+        scheduleNext();
+      } else if (cpu && res.p === 'r') sfx('lose');
+      else { sfx('win'); confetti(boardEl); }
+      if (cfg.onEnd) cfg.onEnd(S, res);
+    }
+
+    function renderScores() {
+      const cpu = S.mode === 'cpu', sc = score();
+      $('lbl-b').textContent = cpu ? 'You' : 'Blue';
+      $('lbl-r').textContent = cpu ? 'Computer' : 'Red';
+      $('n-b').textContent = sc.b; $('n-r').textContent = sc.r; $('n-d').textContent = sc.D;
+      $('score-b').classList.toggle('turn', !S.over && S.turn === 'b');
+      $('score-r').classList.toggle('turn', !S.over && S.turn === 'r');
+    }
+
+    function renderTally() {
+      const el = $('tally');
+      if (!el || !cfg.tally) return;
+      const t = cfg.tally(S);
+      if (!tallyEls) {
+        el.innerHTML = `<span class="tl b">${disc('b')}<b></b></span><span class="unit"></span><span class="tl r"><b></b>${disc('r')}</span>`;
+        tallyEls = { b: el.querySelector('.tl.b b'), r: el.querySelector('.tl.r b'), unit: el.querySelector('.unit') };
+      }
+      for (const p of ['b', 'r']) {
+        const old = tallyEls[p].textContent, now = String(t[p]);
+        if (old === now) continue;
+        tallyEls[p].textContent = now;
+        if (old !== '' && +now > +old) replay(tallyEls[p], 'bump');
+      }
+      tallyEls.unit.textContent = t.unit;
+      el.setAttribute('aria-label', `${t.unit}: ${S.mode === 'cpu' ? 'you' : 'Blue'} ${t.b}, ${S.mode === 'cpu' ? 'computer' : 'Red'} ${t.r}`);
+    }
+
+    function renderControls() {
+      const cpu = S.mode === 'cpu';
+      $('mode-2p').setAttribute('aria-pressed', String(!cpu));
+      $('mode-cpu').setAttribute('aria-pressed', String(cpu));
+      $('level').hidden = !cpu;
+      for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).setAttribute('aria-pressed', String(S.level === l));
+      $('level-note').textContent = cfg.notes[S.level];
+    }
+
+    // The big piece above the board is only rebuilt when the situation changes,
+    // so each entrance animation plays once.
+    function renderStatus() {
+      const over = S.over, cpu = S.mode === 'cpu', ct = cpuTurn();
+      const kind = over ? (over.p ? 'win' : 'draw') : cfg.fresh(S) ? 'fresh' : 'turn';
+      const key = [kind, over ? over.p : '', S.turn, S.mode, round].join('|');
+      if (key !== statusKey) {
+        statusKey = key;
+        const big = (p, cls) => `<span class="big ${cls}">${disc(p)}</span>`;
+        let html;
+        if (kind === 'win') {
+          const cpuWon = cpu && over.p === 'r';
+          html = big(over.p, cpuWon ? 'spin' : 'jump party') + `<mark>${cpu ? (cpuWon ? 'Computer wins!' : 'You win!') : NAME[over.p] + ' wins!'}</mark>`;
+        } else if (kind === 'draw') {
+          html = big('b', 'small bonk-l') + big('r', 'small bonk-r') + `<mark>${cpu && S.level === 'hard' ? 'Draw! Well played!' : 'Draw!'}</mark>`;
+        } else if (kind === 'fresh') {
+          html = big(S.turn, ct ? 'pop think' : 'pop bob') + `<span class="say">${cpu ? (ct ? 'Computer starts!' : 'You start!') : NAME[S.turn] + ' starts!'}</span>`;
+        } else if (ct) {
+          html = big('r', 'flip think') + '<span class="say">Thinking<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>';
+        } else {
+          html = big(S.turn, 'flip bob') + `<span class="say">${cpu ? 'Your turn' : NAME[S.turn] + '’s turn'}</span>`;
+        }
+        statusEl.innerHTML = html + `<span class="next${kind === 'win' ? ' tap' : ''}"></span>`;
+      }
+      let note = '';
+      if (over && over.p) note = 'Tap the board to play again';
+      else if (over) note = countdown > 0 ? `Next round in ${countdown}…` : '';
+      else note = flash || (cfg.note ? cfg.note(S, G) : '');
+      statusEl.querySelector('.next').textContent = note;
+    }
+
+    function render(last) {
+      cfg.draw(S, { last, human: canAct(), fresh: enter }, G);
+      enter = false;
+      renderScores(); renderTally(); renderStatus(); renderControls();
+    }
+
+    function scheduleNext() {
+      clearInterval(autoTimer);
+      countdown = 3; renderStatus();
+      autoTimer = setInterval(() => { countdown--; if (countdown <= 0) newRound(); else renderStatus(); }, 1000);
+    }
+
+    function maybeCpu() {
+      clearTimeout(cpuTimer);
+      if (erasing || busy || S.over || !cpuTurn()) return;
+      cpuTimer = setTimeout(() => {
+        if (erasing || busy || S.over || !cpuTurn()) return;
+        const m = cfg.cpuMove(S, S.level);
+        if (m != null) play(m);
+      }, cfg.cpuDelay ? cfg.cpuDelay(S) : 650);
+    }
+
+    // Clear the old board away, then start fresh.
+    function newRound() {
+      clearInterval(autoTimer); clearTimeout(cpuTimer); clearTimeout(waitTimer);
+      countdown = 0; busy = false; flash = '';
+      if (erasing) return;   // already clearing; the fresh board picks up the latest settings
+      if (!cfg.fresh(S) && !reduceMotion()) {
+        erasing = true;
+        mainEl.classList.add('erasing');
+        sfx('erase');
+        setTimeout(() => { erasing = false; mainEl.classList.remove('erasing'); resetBoard(); }, cfg.eraseMs || 500);
+      } else resetBoard();
+    }
+    function resetBoard() {
+      round++;
+      S.starter = S.nextStarter || 'b';
+      S.turn = S.starter;
+      S.over = null;
+      cfg.setup(S);
+      enter = true;
+      render(); save(); maybeCpu();
+    }
+
+    const dropScores = () => { for (const id of ['n-b', 'n-r', 'n-d']) replay($(id), 'drop'); };
+    function setMode(m) {
+      if (S.mode === m) return;
+      S.mode = m; S.nextStarter = 'b';
+      renderScores(); renderControls(); dropScores();
+      newRound();
+    }
+    function setLevel(l) {
+      if (S.level === l) return;
+      S.level = l; S.nextStarter = 'b';
+      renderScores(); renderControls(); dropScores();
+      replay($('level-note'), 'swap');
+      newRound();
+    }
+
+    $('reset').addEventListener('click', () => {
+      S.scores[scoreKey()] = blankScore(); S.nextStarter = 'b';
+      renderScores(); dropScores(); save();
+      newRound();
+    });
+    $('mode-2p').addEventListener('click', () => setMode('2p'));
+    $('mode-cpu').addEventListener('click', () => setMode('cpu'));
+    for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => setLevel(l));
+    bindSound($('sound'));
+    // After a win, a tap anywhere on the board starts the next round.
+    boardEl.addEventListener('click', () => {
+      if (S && S.over && S.over.p && !erasing && Date.now() - endedAt > 800) newRound();
+    });
+
+    // Build a clean state from saved data; a board that doesn't check out starts fresh.
+    function normalize(d) {
+      const s = {
+        turn: 'b', starter: 'b', nextStarter: 'b', mode: '2p', level: 'medium', over: null,
+        scores: { '2p': blankScore(), easy: blankScore(), medium: blankScore(), hard: blankScore() }
+      };
+      cfg.setup(s);
+      if (!d || typeof d !== 'object') return s;
+      const P = v => v === 'b' || v === 'r' ? v : null;
+      if (d.mode === 'cpu') s.mode = 'cpu';
+      if (cfg.notes[d.level]) s.level = d.level;
+      for (const k of Object.keys(s.scores)) {
+        const v = d.scores && d.scores[k];
+        if (v) s.scores[k] = { b: +v.b || 0, r: +v.r || 0, D: +v.D || 0 };
+      }
+      for (const k of ['starter', 'nextStarter']) if (P(d[k])) s[k] = d[k];
+      if (P(d.turn) && cfg.load(s, d)) {
+        s.turn = d.turn;
+        if (d.over && typeof d.over === 'object') s.over = { p: P(d.over.p) };
+      } else {
+        s.turn = s.starter;
+        cfg.setup(s);
+      }
+      return s;
+    }
+
+    function start() {
+      const hot = window.claude && window.claude.hot;
+      if (hot && hot.snapshot) hot.snapshot(() => S);
+      const boot = data => {
+        S = normalize(data && data.scores ? data : store.load(cfg.key));
+        enter = true;
+        render();
+        save();
+        if (S.over && !S.over.p) scheduleNext();
+        maybeCpu();
+      };
+      if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
+    }
+
+    return G;
+  }
+
+  window.Kit = { store, sfx, bindSound, reduceMotion, replay, confetti, disc, rand, game };
 })();

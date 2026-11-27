@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Board: 16 cards with hand-drawn pictures, dealt face down. Cards turn over in 3D. */
+.mem { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 2.4vw, 14px); width: 100%; }
+.cardbtn { appearance: none; border: 0; padding: 0; margin: 0; background: transparent; aspect-ratio: 1 / 1.15; perspective: 700px; cursor: pointer; min-width: 0; position: relative; }
+.cardbtn[aria-disabled="true"] { cursor: default; }
+.cardbtn:focus-visible { outline: 3px dashed var(--muted); outline-offset: 3px; border-radius: 10px; }
+.cardinner { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .45s cubic-bezier(.3, 1.3, .5, 1); }
+.cardbtn.up .cardinner { transform: rotateY(180deg); }
+.cardbtn.instant .cardinner { transition: none; }
+.side { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--card); border: 2px solid color-mix(in srgb, var(--line) 30%, transparent); box-shadow: 0 6px 14px -10px rgba(0, 0, 0, .5); }
+.cardback {
+  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--line) 14%, transparent) 0 1.5px, transparent 1.5px 8px);
+  font-family: var(--font-hand); font-size: clamp(1.8rem, 8vw, 2.8rem); color: color-mix(in srgb, var(--line) 45%, transparent);
+}
+.face { transform: rotateY(180deg); }
+.cardbtn.won-b .face { border: 3px solid var(--x); background: color-mix(in srgb, var(--x) 10%, var(--card)); }
+.cardbtn.won-r .face { border: 3px solid var(--o); background: color-mix(in srgb, var(--o) 10%, var(--card)); }
+.badge { position: absolute; top: 6%; right: 6%; width: 22%; height: 19%; }
+.badge svg { width: 100%; height: 100%; animation: pop .4s var(--spring) .3s both; }
+.cardbtn.up .dd { animation: pop .4s var(--spring) .15s both; }
+.cardbtn.deal { animation: drop .45s var(--spring) both; animation-delay: calc(.1s + var(--i, 0) * 35ms); }
+.cardbtn.match { animation: cheer .6s var(--spring) .3s both; }
+.cardbtn.nope { animation: nope .4s ease-in-out; }
+.cardbtn.cheer { animation: cheer .6s var(--spring) both; animation-delay: calc(.2s + var(--w, 0) * 60ms); }
+main.erasing .cardbtn { animation: erase .35s ease-in forwards; animation-delay: calc(var(--i, 0) * 20ms); }
+/* The pictures */
+.dd { display: block; width: 72%; height: 72%; overflow: visible; }
+.dd * { stroke: var(--line); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.dd .gold { fill: var(--gold); } .dd .red { fill: var(--o); } .dd .blue { fill: var(--x); } .dd .leaf { fill: var(--leaf); }
+.dd .pale { fill: color-mix(in srgb, var(--x) 22%, var(--card)); } .dd .ink { fill: var(--line); } .dd .wall { fill: var(--card); }
+.dd .stem { fill: none; stroke: var(--leaf); stroke-width: 5; }
+.dd .rays path { fill: none; stroke: var(--gold-edge); stroke-width: 6; }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Memory</span></h1>
+  </div>
+
+  <div class="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sd"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="mem" id="board" role="grid" aria-label="Cards"></div>
+  <div class="tally" id="tally" role="status"></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level" hidden>
+      <div class="seg" role="group" aria-label="Computer level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Tap two cards to turn them over. If the pictures match, you keep the pair and go again. If not, they turn back and it’s the next player’s turn. Try to remember where each picture is! When every pair is found, the player with more pairs wins.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const CARDS = 16;
+
+  // Eight hand-drawn pictures, two of each in the deck.
+  const petals = Array.from({ length: 5 }, (_, k) => {
+    const a = k * 2 * Math.PI / 5;
+    return `<circle cx="${(50 + 15 * Math.sin(a)).toFixed(1)}" cy="${(38 - 15 * Math.cos(a)).toFixed(1)}" r="11"/>`;
+  }).join('');
+  const rays = Array.from({ length: 8 }, (_, k) => {
+    const a = k * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
+    return `<path d="M${(50 + 29 * c).toFixed(1)} ${(50 + 29 * s).toFixed(1)} L${(50 + 43 * c).toFixed(1)} ${(50 + 43 * s).toFixed(1)}"/>`;
+  }).join('');
+  const PICS = [
+    { name: 'star', svg: '<path class="gold" d="M50 9 L61 37 L91 39 L68 58 L76 88 L50 71 L24 88 L32 58 L9 39 L39 37 Z"/>' },
+    { name: 'heart', svg: '<path class="red" d="M50 87 C 22 67, 9 49, 15 32 C 21 15, 42 13, 50 30 C 58 13, 79 15, 85 32 C 91 49, 78 67, 50 87 Z"/>' },
+    { name: 'moon', svg: '<path class="blue" d="M64 10 C 35 14, 20 40, 27 62 C 34 84, 60 94, 82 82 C 59 80, 42 64, 44 43 C 46 28, 54 18, 64 10 Z"/>' },
+    { name: 'fish', svg: '<path class="pale" d="M10 50 C 26 26, 60 24, 74 50 C 60 76, 26 74, 10 50 Z"/><path class="blue" d="M72 50 L92 32 L90 68 Z"/><circle class="ink" cx="28" cy="45" r="4.5"/>' },
+    { name: 'tree', svg: '<path class="ink" d="M44 60 L56 60 L57 92 L43 92 Z"/><circle class="leaf" cx="50" cy="38" r="29"/>' },
+    { name: 'house', svg: '<path class="wall" d="M22 46 L78 46 L78 90 L22 90 Z"/><path class="red" d="M10 50 L50 14 L90 50 Z"/><path class="gold" d="M42 90 L42 66 L58 66 L58 90 Z"/>' },
+    { name: 'flower', svg: `<path class="stem" d="M50 50 L50 94"/><path class="leaf" d="M50 78 C 40 66, 28 68, 24 74 C 32 82, 44 82, 50 78 Z"/><g class="red">${petals}</g><circle class="gold" cx="50" cy="38" r="9"/>` },
+    { name: 'sun', svg: `<g class="rays">${rays}</g><circle class="gold" cx="50" cy="50" r="21"/>` }
+  ];
+
+  function shuffledDeck() {
+    const d = [];
+    for (let p = 0; p < PICS.length; p++) d.push(p, p);
+    for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+    return d;
+  }
+
+  // ---- Computer player: it only knows the cards it has seen and remembered ----
+  const REMEMBER = { easy: 0.3, medium: 0.65, hard: 1 };
+  const memory = new Map();   // card -> picture
+  const remember = (S, i) => { if (Math.random() < REMEMBER[S.level]) memory.set(i, S.deck[i]); };
+  function cpuMove(S) {
+    const hidden = [];
+    for (let i = 0; i < CARDS; i++) if (!S.owner[i] && !S.open.includes(i)) hidden.push(i);
+    const unknown = hidden.filter(i => !memory.has(i));
+    const guess = () => K.rand(unknown.length ? unknown : hidden);
+    if (!S.open.length) {
+      // A pair it remembers? Turn the first card of it.
+      const seen = {};
+      for (const [i, p] of memory) if (!S.owner[i]) (seen[p] = seen[p] || []).push(i);
+      for (const p in seen) if (seen[p].length >= 2) return seen[p][0];
+      return guess();
+    }
+    const first = S.open[0];
+    for (const [i, p] of memory) if (i !== first && !S.owner[i] && p === S.deck[first]) return i;
+    return guess();
+  }
+
+  // ---- Cards ----
+  const board = $('board');
+  const cards = Array.from({ length: CARDS }, (_, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cardbtn'; b.setAttribute('role', 'gridcell');
+    b.style.setProperty('--i', i);
+    b.innerHTML = '<span class="cardinner"><span class="side cardback" aria-hidden="true">?</span><span class="side face" aria-hidden="true"></span></span>';
+    b.addEventListener('click', () => tap(i));
+    board.appendChild(b);
+    return b;
+  });
+
+  let prevOwner = Array(CARDS).fill(null);
+  function draw(S, info) {
+    S.deck.forEach((pic, i) => {
+      const btn = cards[i], face = btn.querySelector('.face');
+      if (info.fresh) {
+        btn.classList.add('instant');   // turn every card face down at once, unseen
+        face.innerHTML = `<svg class="dd" viewBox="0 0 100 100">${PICS[pic].svg}</svg><span class="badge">${S.owner[i] ? K.disc(S.owner[i]) : ''}</span>`;
+        prevOwner[i] = S.owner[i];
+      }
+      const up = !!S.owner[i] || S.open.includes(i);
+      btn.classList.toggle('up', up);
+      btn.classList.remove('deal', 'match', 'cheer');
+      if (info.fresh) btn.classList.add('deal');
+      btn.classList.toggle('won-b', S.owner[i] === 'b');
+      btn.classList.toggle('won-r', S.owner[i] === 'r');
+      if (S.owner[i] !== prevOwner[i]) {   // a pair was just found
+        if (S.owner[i]) btn.classList.add('match');
+        face.querySelector('.badge').innerHTML = S.owner[i] ? K.disc(S.owner[i]) : '';
+        prevOwner[i] = S.owner[i];
+      }
+      btn.disabled = !!(S.over && !S.over.p);   // a draw restarts by itself
+      btn.setAttribute('aria-disabled', String(!S.over && (up || !info.human)));
+      btn.setAttribute('aria-label', `Card ${i + 1}: ${up ? PICS[pic].name + (S.owner[i] ? `, found by ${G.who(S.owner[i])}` : '') : 'face down'}`);
+    });
+    if (info.fresh) requestAnimationFrame(() => requestAnimationFrame(() => cards.forEach(b => b.classList.remove('instant'))));
+  }
+
+  function tap(i) {
+    if (!G.guard()) return;
+    const S = G.S;
+    if (S.owner[i] || S.open.includes(i)) { G.nope(cards[i]); return; }
+    G.play(i);
+  }
+
+  const pairs = (S, p) => S.owner.filter(v => v === p).length / 2;
+
+  const G = K.game({
+    key: 'memory-game-v1',
+    eraseMs: 650,
+    notes: {
+      easy: 'Easy: the computer forgets most of the cards it sees.',
+      medium: 'Medium: the computer remembers some of the cards it sees.',
+      hard: 'Hard: the computer remembers every card it sees.'
+    },
+    setup(S) { S.deck = shuffledDeck(); S.owner = Array(CARDS).fill(null); S.open = []; S.flips = 0; memory.clear(); },
+    load(S, d) {
+      if (!Array.isArray(d.deck) || d.deck.length !== CARDS || !Array.isArray(d.owner) || d.owner.length !== CARDS) return false;
+      const counts = Array(PICS.length).fill(0);
+      for (const p of d.deck) { if (!Number.isInteger(p) || p < 0 || p >= PICS.length) return false; counts[p]++; }
+      if (counts.some(c => c !== 2)) return false;
+      S.deck = d.deck.slice();
+      S.owner = d.owner.map(v => v === 'b' || v === 'r' ? v : null);
+      // A found pair must be both cards of the same picture.
+      for (let i = 0; i < CARDS; i++) if (S.owner[i]) {
+        const j = S.deck.findIndex((p, k) => k !== i && p === S.deck[i]);
+        if (S.owner[j] !== S.owner[i]) return false;
+      }
+      S.open = [];   // a half-finished turn starts again
+      S.flips = Number.isInteger(d.flips) && d.flips >= 0 ? d.flips : S.owner.some(Boolean) ? 2 : 0;
+      memory.clear();
+      return true;
+    },
+    draw,
+    apply(S, i, G) {
+      S.open.push(i);
+      S.flips++;
+      remember(S, i);
+      K.sfx('pick');
+      if (S.open.length === 1) return { again: true, last: i };
+      const [a, b] = S.open;
+      if (S.deck[a] === S.deck[b]) {
+        S.owner[a] = S.owner[b] = S.turn;
+        S.open = [];
+        memory.delete(a); memory.delete(b);
+        K.sfx('capture', 0.3);
+        const again = S.mode === 'cpu' ? (S.turn === 'b' ? 'Go again.' : 'The computer goes again.') : `${G.NAME[S.turn]} goes again.`;
+        return { again: true, wait: 700, last: i, note: `Match! ${again}` };
+      }
+      return { again: false, wait: 1300, last: i, note: 'No match.', after: S => { S.open = []; return ''; } };
+    },
+    result(S) {
+      if (!S.owner.every(Boolean)) return null;
+      const b = pairs(S, 'b'), r = pairs(S, 'r');
+      return { p: b > r ? 'b' : r > b ? 'r' : null };
+    },
+    fresh: S => !S.flips,
+    tally: S => ({ b: pairs(S, 'b'), r: pairs(S, 'r'), unit: 'Pairs' }),
+    note: (S, G) => !G.canAct() ? '' : S.open.length === 1 ? 'Now find its partner.' : !S.flips ? 'Tap two cards to find a pair.' : '',
+    cpuMove,
+    cpuDelay: S => S.open.length ? 800 : 650,
+    onEnd(S, res) {
+      if (!res.p) return;
+      let n = 0;
+      cards.forEach((b, i) => { if (S.owner[i] === res.p) { b.classList.add('cheer'); b.style.setProperty('--w', n++); } });
+    }
+  });
+  G.start();
+})();
+</script>

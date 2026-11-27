@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reversi</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Board: 8 by 8 squares drawn in pen. Trapped discs flip over one after another. */
+.rv { position: relative; width: 100%; aspect-ratio: 1; max-width: 100%; }
+.rv svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.rv svg.lines path { fill: none; stroke: var(--line); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .45s ease-out forwards; animation-delay: calc(.05s + var(--n, 0) * .04s); }
+.cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); }
+.sq { appearance: none; border: 0; margin: 0; padding: 0; background: transparent; position: relative; min-width: 0; min-height: 0; cursor: default; }
+.sq.dest { cursor: pointer; }
+.sq:focus-visible { outline: 3px dashed var(--muted); outline-offset: -4px; z-index: 1; }
+.sq.last { background: color-mix(in srgb, var(--hl) 45%, transparent); }
+.sq.nope { animation: nope .4s ease-in-out; }
+.sq .disc { position: absolute; inset: 10%; width: 80%; height: 80%; }
+.sq .disc.put { animation: put .35s var(--spring) both; }
+.sq .disc.enter { animation: drop .45s var(--spring) both; animation-delay: calc(.45s + var(--n, 0) * 70ms); }
+.sq .disc.to-b { animation: to-b .44s ease-in-out both; animation-delay: var(--d, 0ms); }
+.sq .disc.to-r { animation: to-r .44s ease-in-out both; animation-delay: var(--d, 0ms); }
+.sq.cheer .disc { animation: cheer .6s var(--spring) both; animation-delay: calc(.2s + var(--w, 0) * 30ms); }
+.sq.dest::after { content: ""; position: absolute; inset: 39%; border-radius: 50%; background: var(--ghost-c); animation: pulse 1.2s ease-in-out infinite; }
+@media (hover: hover) { .sq.dest:hover::after { inset: 12%; opacity: .3; animation: none; } }
+.cells[data-turn="b"] { --ghost-c: var(--x); }
+.cells[data-turn="r"] { --ghost-c: var(--o); }
+main.erasing .sq .disc { animation: erase .35s ease-in forwards; animation-delay: calc(var(--i, 0) * 4ms); }
+@keyframes put { from { transform: translateY(-30%) scale(1.5); opacity: 0; } to { transform: none; opacity: 1; } }
+/* A disc flips over: it narrows to an edge, changes color, and opens up again */
+@keyframes to-b { 0% { transform: scaleX(1); color: var(--o); } 49.9% { color: var(--o); } 50% { transform: scaleX(0) scaleY(1.12); color: var(--x); } 100% { transform: scaleX(1); color: var(--x); } }
+@keyframes to-r { 0% { transform: scaleX(1); color: var(--x); } 49.9% { color: var(--x); } 50% { transform: scaleX(0) scaleY(1.12); color: var(--o); } 100% { transform: scaleX(1); color: var(--o); } }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Reversi</span></h1>
+  </div>
+
+  <div class="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sd"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="rv" id="board">
+    <svg class="lines" id="lines" viewBox="0 0 800 800" aria-hidden="true"></svg>
+    <div class="cells" id="cells" role="grid" aria-label="Reversi board"></div>
+  </div>
+  <div class="tally" id="tally" role="status"></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level" hidden>
+      <div class="seg" role="group" aria-label="Computer level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Place a disc so that it traps a line of the other player’s discs between two of yours. The trapped discs flip to your color. Dots show where you can go. If you can’t move, your turn is skipped. When nobody can move, the player with more discs wins.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const other = p => p === 'b' ? 'r' : 'b';
+  const DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+
+  // ---- Rules ----
+  // The discs that would flip if player p placed a disc on square i.
+  function flipsFor(cells, i, p) {
+    if (cells[i]) return [];
+    const o = other(p), r0 = i >> 3, c0 = i & 7, out = [];
+    for (const [dr, dc] of DIRS) {
+      const run = [];
+      let r = r0 + dr, c = c0 + dc;
+      while (r >= 0 && r < 8 && c >= 0 && c < 8 && cells[r * 8 + c] === o) { run.push(r * 8 + c); r += dr; c += dc; }
+      if (run.length && r >= 0 && r < 8 && c >= 0 && c < 8 && cells[r * 8 + c] === p) out.push(...run);
+    }
+    return out;
+  }
+  function legalMoves(cells, p) {
+    const m = [];
+    for (let i = 0; i < 64; i++) if (!cells[i] && flipsFor(cells, i, p).length) m.push(i);
+    return m;
+  }
+  function startCells() {
+    const c = Array(64).fill(null);
+    c[27] = 'r'; c[28] = 'b'; c[35] = 'b'; c[36] = 'r';
+    return c;
+  }
+  const count = (cells, p) => cells.reduce((k, v) => k + (v === p ? 1 : 0), 0);
+
+  // ---- Computer player (red) ----
+  const W8 = [
+    100, -20, 10,  5,  5, 10, -20, 100,
+    -20, -50, -2, -2, -2, -2, -50, -20,
+     10,  -2,  1,  1,  1,  1,  -2,  10,
+      5,  -2,  1,  0,  0,  1,  -2,   5,
+      5,  -2,  1,  0,  0,  1,  -2,   5,
+     10,  -2,  1,  1,  1,  1,  -2,  10,
+    -20, -50, -2, -2, -2, -2, -50, -20,
+    100, -20, 10,  5,  5, 10, -20, 100];
+  const ORDER = [...Array(64).keys()].sort((a, b) => W8[b] - W8[a]);   // try corners first
+  function evaluate(cells, me) {
+    const o = other(me), mm = legalMoves(cells, me).length, om = legalMoves(cells, o).length;
+    if (!mm && !om) return (count(cells, me) - count(cells, o)) * 1000;
+    let s = 0;
+    for (let i = 0; i < 64; i++) s += cells[i] === me ? W8[i] : cells[i] === o ? -W8[i] : 0;
+    return s + 4 * (mm - om);
+  }
+  function negamax(cells, depth, alpha, beta, me) {
+    if (depth === 0) return evaluate(cells, me);
+    let best = -Infinity, any = false;
+    for (const i of ORDER) {
+      if (cells[i]) continue;
+      const fl = flipsFor(cells, i, me);
+      if (!fl.length) continue;
+      any = true;
+      const nc = cells.slice(); nc[i] = me; for (const x of fl) nc[x] = me;
+      const s = -negamax(nc, depth - 1, -beta, -alpha, other(me));
+      if (s > best) best = s;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    if (!any) {   // no move: pass, or the game is over
+      if (!legalMoves(cells, other(me)).length) return evaluate(cells, me);
+      return -negamax(cells, depth - 1, -beta, -alpha, other(me));
+    }
+    return best;
+  }
+  function cpuMove(S, level) {
+    const cells = S.cells, moves = legalMoves(cells, 'r');
+    if (!moves.length) return null;
+    if (level === 'easy') return K.rand(moves);
+    if (level === 'medium') {
+      let best = -Infinity, pick = moves[0];
+      for (const m of moves) {
+        const s = W8[m] + 2 * flipsFor(cells, m, 'r').length + Math.random() * 25;
+        if (s > best) { best = s; pick = m; }
+      }
+      return pick;
+    }
+    const empties = cells.filter(v => !v).length, depth = empties <= 9 ? empties : 4;   // play the ending perfectly
+    let best = -Infinity, picks = [];
+    for (const m of moves) {
+      const nc = cells.slice(); nc[m] = 'r'; for (const x of flipsFor(cells, m, 'r')) nc[x] = 'r';
+      const s = -negamax(nc, depth - 1, -Infinity, Infinity, 'b');
+      if (s > best) { best = s; picks = [m]; } else if (s === best) picks.push(m);
+    }
+    return K.rand(picks);
+  }
+
+  // ---- Board ----
+  let svg = '', k = 0;
+  for (let i = 0; i <= 8; i++) {
+    const p = i * 100, w = ((i * 29) % 9) - 4;
+    svg += `<path pathLength="1" style="--n:${k++}" d="M${p} 0 C ${p + w} 260, ${p - w} 540, ${p} 800"/>`;
+    svg += `<path pathLength="1" style="--n:${k++}" d="M0 ${p} C 260 ${p - w}, 540 ${p + w}, 800 ${p}"/>`;
+  }
+  $('lines').innerHTML = svg;
+  const cellsEl = $('cells');
+  const squares = Array.from({ length: 64 }, (_, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sq'; b.setAttribute('role', 'gridcell');
+    b.style.setProperty('--i', i);
+    b.addEventListener('click', () => tap(i));
+    cellsEl.appendChild(b);
+    return b;
+  });
+
+  let shown = Array(64).fill(null);   // what each square shows right now
+  function draw(S, info) {
+    const cells = S.cells;
+    if (info.fresh) { squares.forEach(sq => { sq.innerHTML = ''; sq.classList.remove('cheer'); }); shown = Array(64).fill(null); }
+    const last = S.last, lr = last == null ? 3.5 : last >> 3, lc = last == null ? 3.5 : last & 7;
+    cells.forEach((p, i) => {
+      if (p === shown[i]) return;
+      const sq = squares[i], r = i >> 3, c = i & 7;
+      if (!p) sq.innerHTML = '';
+      else if (!shown[i]) {
+        sq.innerHTML = i === last && !info.fresh
+          ? K.disc(p, false, 'put')
+          : K.disc(p, false, 'enter', `--n:${Math.max(Math.abs(r - 3.5), Math.abs(c - 3.5)) - .5}`);
+      } else {
+        const d = Math.max(Math.abs(r - lr), Math.abs(c - lc));   // flips ripple out from the new disc
+        sq.innerHTML = K.disc(p, false, 'to-' + p, `--d:${80 + d * 70}ms`);
+      }
+      shown[i] = p;
+    });
+    const moves = info.human ? new Set(legalMoves(cells, S.turn)) : new Set();
+    squares.forEach((sq, i) => {
+      sq.classList.toggle('dest', moves.has(i));
+      sq.classList.toggle('last', i === last && !S.over);
+      sq.disabled = !!(S.over && !S.over.p);   // a draw restarts by itself
+      sq.setAttribute('aria-disabled', String(!S.over && !moves.has(i)));
+      sq.setAttribute('aria-label', `Row ${(i >> 3) + 1}, column ${(i & 7) + 1}: ${cells[i] ? G.NAME[cells[i]] : moves.has(i) ? 'you can place a disc here' : 'empty'}`);
+    });
+    cellsEl.dataset.turn = S.turn;
+  }
+
+  function tap(i) {
+    if (!G.guard()) return;
+    const S = G.S;
+    if (!flipsFor(S.cells, i, S.turn).length) {
+      G.nope(squares[i]);
+      G.say(S.cells[i] ? 'That square is taken. Pick a square with a dot.' : 'That move traps nothing. Pick a square with a dot.');
+      return;
+    }
+    G.play(i);
+  }
+
+  const G = K.game({
+    key: 'reversi-game-v1',
+    eraseMs: 600,
+    notes: {
+      easy: 'Easy: the computer plays any move it can.',
+      medium: 'Medium: the computer likes corners and big flips.',
+      hard: 'Hard: the computer thinks several moves ahead.'
+    },
+    setup(S) { S.cells = startCells(); S.last = null; },
+    load(S, d) {
+      if (!Array.isArray(d.cells) || d.cells.length !== 64) return false;
+      S.cells = d.cells.map(v => v === 'b' || v === 'r' ? v : null);
+      if (count(S.cells, 'b') + count(S.cells, 'r') < 4) return false;
+      S.last = Number.isInteger(d.last) && d.last >= 0 && d.last < 64 ? d.last : null;
+      return true;
+    },
+    draw,
+    apply(S, i) {
+      const fl = flipsFor(S.cells, i, S.turn);
+      S.cells[i] = S.turn;
+      for (const x of fl) S.cells[x] = S.turn;
+      S.last = i;
+      K.sfx(S.turn);
+      K.sfx('capture', 0.15);
+      return { last: i };
+    },
+    canMove: (S, p) => legalMoves(S.cells, p).length > 0,
+    result(S) {
+      if (legalMoves(S.cells, 'b').length || legalMoves(S.cells, 'r').length) return null;
+      const b = count(S.cells, 'b'), r = count(S.cells, 'r');
+      return { p: b > r ? 'b' : r > b ? 'r' : null };
+    },
+    fresh: S => S.last == null,
+    tally: S => ({ b: count(S.cells, 'b'), r: count(S.cells, 'r'), unit: 'Discs' }),
+    note: (S, G) => G.canAct() && S.last == null ? 'Tap a dot to place a disc.' : '',
+    cpuMove,
+    cpuDelay: () => 750,
+    onEnd(S, res) {
+      if (!res.p) return;
+      let n = 0;
+      squares.forEach((sq, i) => { if (S.cells[i] === res.p) { sq.classList.add('cheer'); sq.style.setProperty('--w', n++); } });
+    }
+  });
+  G.start();
+})();
+</script>

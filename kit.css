@@ -12,6 +12,7 @@
   --line: #33415a;
   --gold: #f5c542;   /* king's crown */
   --gold-edge: #7a5a00;
+  --leaf: #2f8a4c;    /* green for drawings */
   --font-hand: "Gochi Hand", "Comic Sans MS", "Segoe Print", cursive;
   --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
   --spring: cubic-bezier(.3, 1.6, .5, 1);
@@ -19,13 +20,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --paper: #14202e; --card: #1b2a3b; --grid: #22344a; --ink: #e6edf5; --muted: #93a4b8;
-    --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; --gold: #ffd65a; --gold-edge: #6b4f00;
+    --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; --gold: #ffd65a; --gold-edge: #6b4f00; --leaf: #7fd39a;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --paper: #14202e; --card: #1b2a3b; --grid: #22344a; --ink: #e6edf5; --muted: #93a4b8;
-  --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; --gold: #ffd65a; --gold-edge: #6b4f00;
+  --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; --gold: #ffd65a; --gold-edge: #6b4f00; --leaf: #7fd39a;
   color-scheme: dark;
 }
 [hidden] { display: none !important; }
@@ -94,6 +95,16 @@ h1 span:nth-child(3) { animation-delay: .24s; }
 .status .party svg { animation: party .5s ease-in-out .7s 3; }
 .status .big.nudge, .status .next.nudge { animation: nudge .45s ease-in-out; }
 main.erasing .status { opacity: 0; transition: opacity .25s; }
+#board.shrug { animation: shrug .7s ease-in-out; }
+
+/* In-game count shown under the board: boxes, discs or pairs */
+.tally { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 2rem; font-variant-numeric: tabular-nums; }
+.tally .tl { display: inline-flex; align-items: center; gap: 8px; font-size: 1.5rem; font-weight: 700; }
+.tally .tl.b { color: var(--x); } .tally .tl.r { color: var(--o); }
+.tally .tl svg { width: 1.5rem; height: 1.5rem; }
+.tally b { display: inline-block; min-width: 1.2ch; text-align: center; }
+.tally b.bump { animation: bump .5s var(--spring); }
+.tally .unit { font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 
 /* Game pieces: a marker-filled disc with a hand-drawn edge, and a crown for kings */
 .disc { display: block; overflow: visible; }

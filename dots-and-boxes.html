@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dots and Boxes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Board: 5 by 5 dots. Tap between two dots to draw a line; close a box to color it in and go again. */
+.db { position: relative; width: 100%; aspect-ratio: 1; max-width: 100%; }
+.db svg.art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.db .guide { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 2 10; stroke-linecap: round; opacity: .4; }
+.db .dot { fill: var(--ink); transform-box: fill-box; transform-origin: center; animation: pop .35s var(--spring) both; animation-delay: calc(.1s + var(--n, 0) * 22ms); }
+.db .edge { fill: none; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .3s ease-out forwards; }
+.db .edge.b { stroke: var(--x); } .db .edge.r { stroke: var(--o); }
+.db .lastmark { fill: none; stroke: var(--hl); stroke-width: 22; stroke-linecap: round; }
+.db .box path { fill: none; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; opacity: .32; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .55s ease-out .15s forwards; }
+.db .box.b path { stroke: var(--x); } .db .box.r path { stroke: var(--o); }
+.db .box .stamp { transform-box: fill-box; transform-origin: center; animation: pop .4s var(--spring) .6s both; }
+.db .box.b .tok { fill: var(--x); } .db .box.r .tok { fill: var(--o); }
+.db .tokring { fill: none; stroke: var(--paper); stroke-opacity: .5; stroke-width: 3; }
+.db .box.cheer .stamp { animation: cheer .6s var(--spring) both; animation-delay: calc(.2s + var(--n, 0) * 60ms); }
+main.erasing .db .edge, main.erasing .db .box, main.erasing .db .lastmark { opacity: 0; transition: opacity .35s; }
+.hits { position: absolute; inset: 0; }
+.hit { position: absolute; appearance: none; border: 0; padding: 0; margin: 0; background: transparent; cursor: pointer; border-radius: 8px; }
+.hit:disabled, .hit[aria-disabled="true"] { cursor: default; }
+.hit:focus-visible { outline: 3px dashed var(--muted); outline-offset: 0; }
+.hit.nope { animation: nope .4s ease-in-out; }
+@media (hover: hover) {
+  /* A faint line shows where yours will go */
+  .hits[data-turn] .hit:not([aria-disabled="true"]):hover::after { content: ""; position: absolute; border-radius: 4px; background: var(--ghost-c); opacity: .3; animation: ghost .15s ease-out; }
+  .hits[data-turn] .hit.h:hover::after { left: -21%; right: -21%; top: 50%; height: 7px; margin-top: -3.5px; }
+  .hits[data-turn] .hit.v:hover::after { top: -21%; bottom: -21%; left: 50%; width: 7px; margin-left: -3.5px; }
+}
+.hits[data-turn="b"] { --ghost-c: var(--x); }
+.hits[data-turn="r"] { --ghost-c: var(--o); }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Dots</span> <span>and</span> <span>Boxes</span></h1>
+  </div>
+
+  <div class="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sd"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="db" id="board">
+    <svg class="art" viewBox="0 0 440 440" aria-hidden="true">
+      <g id="guides"></g><g id="boxes"></g><g id="marks"></g><g id="edges"></g><g id="dots"></g>
+    </svg>
+    <div class="hits" id="hits" role="group" aria-label="Lines you can draw"></div>
+  </div>
+  <div class="tally" id="tally" role="status"></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level" hidden>
+      <div class="seg" role="group" aria-label="Computer level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Take turns drawing a line between two dots that are next to each other. Draw the last side of a box to color it in and take another turn. When every line is drawn, the player with more boxes wins.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const N = 4, U = 100, PAD = 20, SIZE = N * U + 2 * PAD;   // 4 by 4 boxes
+  const HC = (N + 1) * N, E = 2 * HC, NB = N * N;            // 20 lines across, 20 lines down
+  const px = v => PAD + v * U;
+  const NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+
+  // A line's two dots as [row1, col1, row2, col2].
+  const ends = e => {
+    if (e < HC) { const r = Math.floor(e / N), c = e % N; return [r, c, r, c + 1]; }
+    const k = e - HC, r = Math.floor(k / (N + 1)), c = k % (N + 1);
+    return [r, c, r + 1, c];
+  };
+  const BOX_EDGES = [], EDGE_BOXES = Array.from({ length: E }, () => []);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const box = r * N + c, es = [r * N + c, (r + 1) * N + c, HC + r * (N + 1) + c, HC + r * (N + 1) + c + 1];
+    BOX_EDGES[box] = es;
+    es.forEach(e => EDGE_BOXES[e].push(box));
+  }
+  const sides = (edges, box) => BOX_EDGES[box].reduce((n, x) => n + (edges[x] ? 1 : 0), 0);
+
+  // A slightly wobbly pen line between two dots.
+  function edgePath(e) {
+    const [r1, c1, r2, c2] = ends(e), wob = ((e * 37) % 11) - 5;
+    const x1 = px(c1), y1 = px(r1), x2 = px(c2), y2 = px(r2);
+    return r1 === r2 ? `M${x1} ${y1} Q ${(x1 + x2) / 2} ${y1 + wob} ${x2} ${y2}` : `M${x1} ${y1} Q ${x1 + wob} ${(y1 + y2) / 2} ${x2} ${y2}`;
+  }
+  // A box colored in with a marker scribble, with a player's disc in the middle.
+  function boxHTML(box, p) {
+    const r = Math.floor(box / N), c = box % N, x = px(c), y = px(r), i = 20, n = 6, s = U - 2 * i;
+    let d = `M${x + i} ${y + i}`;
+    for (let k = 1; k <= n; k++) d += ` L${k % 2 ? x + U - i : x + i} ${(y + i + s * k / n).toFixed(1)}`;
+    const cx = x + U / 2, cy = y + U / 2;
+    return `<g class="box ${p}"><path pathLength="1" d="${d}"/><g class="stamp"><circle class="tok" cx="${cx}" cy="${cy}" r="15"/><circle class="tokring" cx="${cx}" cy="${cy}" r="9"/></g></g>`;
+  }
+
+  // Static parts: faint guide lines, the dots, and a tap target for every line.
+  for (let e = 0; e < E; e++) {
+    const [r1, c1, r2, c2] = ends(e);
+    $('guides').appendChild(svgEl('path', { class: 'guide', d: `M${px(c1)} ${px(r1)} L${px(c2)} ${px(r2)}` }));
+  }
+  let n = 0;
+  for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++) {
+    $('dots').appendChild(svgEl('circle', { class: 'dot', cx: px(c), cy: px(r), r: 7, style: `--n:${n++}` }));
+  }
+  const pct = v => (v / SIZE * 100).toFixed(3) + '%';
+  const hits = [];
+  for (let e = 0; e < E; e++) {
+    const [r1, c1, r2, c2] = ends(e), across = r1 === r2;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hit ' + (across ? 'h' : 'v');
+    if (across) Object.assign(btn.style, { left: pct(px(c1) + .15 * U), width: pct(.7 * U), top: pct(px(r1) - .22 * U), height: pct(.44 * U) });
+    else Object.assign(btn.style, { left: pct(px(c1) - .22 * U), width: pct(.44 * U), top: pct(px(r1) + .15 * U), height: pct(.7 * U) });
+    btn.setAttribute('aria-label', across
+      ? `Line across in row ${r1 + 1}, between dots ${c1 + 1} and ${c2 + 1}`
+      : `Line down in column ${c1 + 1}, between dots ${r1 + 1} and ${r2 + 1}`);
+    btn.addEventListener('click', () => tap(e));
+    hits.push(btn);
+    $('hits').appendChild(btn);
+  }
+
+  // ---- Computer player ----
+  // How many boxes the player to move could take one after another.
+  function greedyTake(edges) {
+    const ed = edges.slice(), done = new Set();
+    for (let b = 0; b < NB; b++) if (sides(ed, b) === 4) done.add(b);
+    let taken = 0, go = true;
+    while (go) {
+      go = false;
+      for (let b = 0; b < NB; b++) {
+        if (done.has(b)) continue;
+        const missing = BOX_EDGES[b].filter(x => !ed[x]);
+        if (missing.length !== 1) continue;
+        ed[missing[0]] = 'x';
+        for (const bb of EDGE_BOXES[missing[0]]) if (!done.has(bb) && sides(ed, bb) === 4) { done.add(bb); taken++; }
+        go = true;
+      }
+    }
+    return taken;
+  }
+  function cpuMove(S, level) {
+    const ed = S.edges, free = [];
+    for (let e = 0; e < E; e++) if (!ed[e]) free.push(e);
+    const completes = free.filter(e => EDGE_BOXES[e].some(b => sides(ed, b) === 3));
+    const safe = free.filter(e => EDGE_BOXES[e].every(b => sides(ed, b) < 2));
+    if (level === 'easy') return completes.length && Math.random() < 0.6 ? K.rand(completes) : K.rand(free);
+    if (completes.length) return K.rand(completes);
+    if (level === 'medium') return safe.length && Math.random() < 0.8 ? K.rand(safe) : K.rand(free);
+    if (safe.length) return K.rand(safe);
+    // Every line gives something away: give away as few boxes as possible.
+    let best = Infinity, picks = [];
+    for (const e of free) {
+      const t = ed.slice(); t[e] = 'x';
+      const k = greedyTake(t);
+      if (k < best) { best = k; picks = [e]; } else if (k === best) picks.push(e);
+    }
+    return K.rand(picks);
+  }
+
+  // ---- Drawing ----
+  let edgeEls = {}, boxEls = {};
+  function draw(S, info) {
+    if (info.fresh) { $('edges').innerHTML = ''; $('boxes').innerHTML = ''; edgeEls = {}; boxEls = {}; }
+    S.edges.forEach((p, e) => {
+      if (!p || edgeEls[e]) return;
+      edgeEls[e] = svgEl('path', { class: 'edge ' + p, pathLength: 1, d: edgePath(e) });
+      $('edges').appendChild(edgeEls[e]);
+    });
+    S.boxes.forEach((p, b) => {
+      if (!p || boxEls[b]) return;
+      $('boxes').insertAdjacentHTML('beforeend', boxHTML(b, p));
+      boxEls[b] = $('boxes').lastElementChild;
+    });
+    $('marks').innerHTML = !S.over && S.lastEdge != null && S.edges[S.lastEdge] ? `<path class="lastmark" d="${edgePath(S.lastEdge)}"/>` : '';
+    hits.forEach((btn, e) => {
+      btn.disabled = !!(S.over && !S.over.p);   // a draw restarts by itself
+      btn.setAttribute('aria-disabled', String(!S.over && (!!S.edges[e] || !info.human)));
+    });
+    if (info.human) $('hits').dataset.turn = S.turn; else delete $('hits').dataset.turn;
+  }
+
+  function tap(e) {
+    if (!G.guard()) return;
+    if (G.S.edges[e]) { G.nope(hits[e]); return; }
+    G.play(e);
+  }
+
+  const count = (arr, p) => arr.reduce((k, v) => k + (v === p ? 1 : 0), 0);
+  const P = v => v === 'b' || v === 'r' ? v : null;
+
+  const G = K.game({
+    key: 'dots-game-v1',
+    eraseMs: 450,
+    notes: {
+      easy: 'Easy: the computer often misses boxes it could take.',
+      medium: 'Medium: the computer takes every box it can, but sometimes gives some away.',
+      hard: 'Hard: the computer only gives boxes away when it has no other choice.'
+    },
+    setup(S) { S.edges = Array(E).fill(null); S.boxes = Array(NB).fill(null); S.lastEdge = null; },
+    load(S, d) {
+      if (!Array.isArray(d.edges) || d.edges.length !== E || !Array.isArray(d.boxes) || d.boxes.length !== NB) return false;
+      S.edges = d.edges.map(P);
+      // Rebuild the boxes from the lines, keeping who closed each one.
+      S.boxes = d.boxes.map((v, b) => BOX_EDGES[b].every(x => S.edges[x]) ? P(v) : null);
+      if (S.boxes.some((v, b) => !v && BOX_EDGES[b].every(x => S.edges[x]))) return false;
+      S.lastEdge = Number.isInteger(d.lastEdge) && d.lastEdge >= 0 && d.lastEdge < E ? d.lastEdge : null;
+      return true;
+    },
+    draw,
+    apply(S, e, G) {
+      S.edges[e] = S.turn;
+      S.lastEdge = e;
+      let made = 0;
+      for (const b of EDGE_BOXES[e]) if (!S.boxes[b] && BOX_EDGES[b].every(x => S.edges[x])) { S.boxes[b] = S.turn; made++; }
+      K.sfx(made ? 'capture' : S.turn);
+      const again = S.mode === 'cpu' ? (S.turn === 'b' ? 'Go again.' : 'The computer goes again.') : `${G.NAME[S.turn]} goes again.`;
+      return { again: made > 0, last: e, note: made ? `${made === 2 ? 'Two boxes!' : 'Box!'} ${again}` : '' };
+    },
+    result(S) {
+      if (!S.edges.every(Boolean)) return null;
+      const b = count(S.boxes, 'b'), r = count(S.boxes, 'r');
+      return { p: b > r ? 'b' : r > b ? 'r' : null };
+    },
+    fresh: S => S.edges.every(v => !v),
+    tally: S => ({ b: count(S.boxes, 'b'), r: count(S.boxes, 'r'), unit: 'Boxes' }),
+    note: (S, G) => G.canAct() && S.edges.every(v => !v) ? 'Tap between two dots to draw a line.' : '',
+    cpuMove,
+    cpuDelay: () => 650,
+    onEnd(S, res) {
+      if (!res.p) return;
+      let k = 0;
+      S.boxes.forEach((p, b) => { if (p === res.p && boxEls[b]) { boxEls[b].classList.add('cheer'); boxEls[b].style.setProperty('--n', k++); } });
+    }
+  });
+  G.start();
+})();
+</script>
