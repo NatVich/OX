@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checkers</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Board: 8 by 8, dark squares shaded in pencil. Pieces slide between squares; jumped pieces pop away. */
+.ck { position: relative; width: 100%; aspect-ratio: 1; max-width: 100%; }
+.ck.shrug { animation: shrug .7s ease-in-out; }
+.squares { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); }
+.sq { appearance: none; border: 0; margin: 0; padding: 0; background: transparent; position: relative; min-width: 0; min-height: 0; }
+.sq.dark {
+  cursor: pointer;
+  background-color: color-mix(in srgb, var(--line) 12%, var(--paper));
+  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--line) 22%, transparent) 0 1.5px, transparent 1.5px 7px);
+}
+.sq.dark[aria-disabled="true"] { cursor: default; }
+.sq.dark:focus-visible { outline: 3px dashed var(--ink); outline-offset: -4px; z-index: 1; }
+.sq.last { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--hl) 40%, transparent); }
+.sq.sel { box-shadow: inset 0 0 0 4px var(--gold), inset 0 0 0 999px color-mix(in srgb, var(--hl) 50%, transparent); }
+.sq.dest::after { content: ""; position: absolute; inset: 36%; border-radius: 50%; background: var(--ghost-c, var(--x)); animation: pulse 1s ease-in-out infinite; }
+.sq.must::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; border: 3px dashed var(--gold-edge); background: color-mix(in srgb, var(--gold) 45%, transparent); animation: pulse 1.2s ease-in-out infinite; }
+.ck svg.frame { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); pointer-events: none; overflow: visible; }
+.ck svg.frame path { stroke: var(--line); stroke-width: .8; fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .9s ease-out .1s forwards; }
+.pieces { position: absolute; inset: 0; pointer-events: none; }
+.pc { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; transform: translate(calc(var(--c) * 100%), calc(var(--r) * 100%)); transition: transform .3s cubic-bezier(.3, 1.25, .5, 1); z-index: 1; }
+.pc svg { position: absolute; inset: 9%; width: 82%; height: 82%; transition: transform .2s var(--spring), filter .2s; }
+.pc.lift { z-index: 3; }
+.pc.lift svg { transform: translateY(-8%) scale(1.1); filter: drop-shadow(0 5px 3px rgba(0, 0, 0, .3)); }
+.pc.moving { z-index: 4; }
+.pc.taken svg { animation: poof .35s ease-in forwards; }
+.pc.crowned .crown { animation: crown .7s var(--spring) both; }
+.pc.enter svg { animation: drop .5s var(--spring) both; animation-delay: calc(var(--n, 0) * 18ms); }
+.pc.nope svg { animation: nope .4s ease-in-out; }
+.pc.cheer svg { animation: cheer .6s var(--spring) both; animation-delay: calc(.2s + var(--n, 0) * 50ms); }
+.pc.dim svg { opacity: .4; transition: opacity .3s; }
+main.erasing .pc svg { animation: erase .3s ease-in forwards; animation-delay: calc(var(--n, 0) * 12ms); }
+.ck[data-turn="b"] { --ghost-c: var(--x); }
+.ck[data-turn="r"] { --ghost-c: var(--o); }
+@keyframes poof { 30% { transform: scale(1.25) rotate(10deg); opacity: 1; } 100% { transform: scale(0) rotate(-40deg); opacity: 0; } }
+@keyframes crown { from { transform: translateY(-60%) scale(.2) rotate(-30deg); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Checkers</span></h1>
+  </div>
+
+  <div class="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sd"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="ck" id="board">
+    <div class="squares" id="squares" role="grid" aria-label="Checkers board"></div>
+    <div class="pieces" id="pieces"></div>
+    <svg class="frame" viewBox="0 0 100 100" aria-hidden="true">
+      <path pathLength="1" d="M2 2.5 C 30 1.8, 70 2.8, 98 2 C 98.6 30, 97.8 70, 98.2 98 C 70 98.6, 30 97.6, 2.2 98.3 C 1.6 70, 2.6 30, 2 2.5"></path>
+    </svg>
+  </div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level" hidden>
+      <div class="seg" role="group" aria-label="Computer level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Tap a piece, then tap a dot to move it. Pieces move on a slant, one square forward. Jump over a piece to take it, and if you can jump, you must. Reach the far side to get a crown: a king moves backward too. Take every piece, or leave the other side with no move, to win. If nobody takes a piece for 20 turns each, it’s a draw.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const STORE = 'checkers-game-v1';
+  const QUIET_LIMIT = 40;   // moves in a row with no capture (20 each) before it's a draw
+  const NOTES = {
+    easy: 'Easy: the computer picks any move it can.',
+    medium: 'Medium: the computer looks a move ahead, but makes mistakes.',
+    hard: 'Hard: the computer thinks several moves ahead.'
+  };
+  const NAME = { b: 'Blue', r: 'Red' };
+  const other = s => s === 'b' ? 'r' : 'b';
+  // Board values: 1 blue piece, 2 blue king, -1 red piece, -2 red king, 0 empty. Blue starts at the bottom.
+  const sideOf = v => v > 0 ? 'b' : v < 0 ? 'r' : null;
+  const isKing = v => v === 2 || v === -2;
+  const isDark = i => (((i >> 3) + (i & 7)) & 1) === 1;
+  const mainEl = document.querySelector('main'), boardEl = $('board'), statusEl = $('status'), layer = $('pieces');
+
+  let S;
+  const blankScore = () => ({ b: 0, r: 0, D: 0 });
+  const scoreKey = () => S.mode === 'cpu' ? S.level : '2p';
+  const score = () => S.scores[scoreKey()];
+  const cpuTurn = () => S.mode === 'cpu' && S.turn === 'r';
+
+  function startBoard() {
+    const b = Array(64).fill(0);
+    for (let i = 0; i < 64; i++) if (isDark(i)) { const r = i >> 3; if (r < 3) b[i] = -1; else if (r > 4) b[i] = 1; }
+    return b;
+  }
+
+  // ---- Rules ----
+  const UP = [[-1, -1], [-1, 1]], DOWN = [[1, -1], [1, 1]];
+  const dirsFor = v => isKing(v) ? UP.concat(DOWN) : v > 0 ? UP : DOWN;
+
+  // Every full jump sequence for the piece on `from`. A piece that is crowned stops there.
+  function jumpSeqs(b, from) {
+    const v = b[from], out = [];
+    const walk = (bd, pos, path, caps) => {
+      let more = false;
+      const r = pos >> 3, c = pos & 7;
+      for (const [dr, dc] of dirsFor(v)) {
+        const lr = r + 2 * dr, lc = c + 2 * dc;
+        if (lr < 0 || lr > 7 || lc < 0 || lc > 7) continue;
+        const mid = (r + dr) * 8 + c + dc, land = lr * 8 + lc;
+        if (!bd[mid] || sideOf(bd[mid]) === sideOf(v) || bd[land]) continue;
+        more = true;
+        const nb = bd.slice(); nb[pos] = 0; nb[mid] = 0; nb[land] = v;
+        const crowned = !isKing(v) && (v > 0 ? lr === 0 : lr === 7);
+        if (crowned) out.push({ from, path: path.concat(land), caps: caps.concat(mid) });
+        else walk(nb, land, path.concat(land), caps.concat(mid));
+      }
+      if (!more && path.length) out.push({ from, path, caps });
+    };
+    walk(b, from, [], []);
+    return out;
+  }
+  // All legal moves for a side. If any jump exists, only jumps are allowed.
+  function allMoves(b, side) {
+    const jumps = [], steps = [];
+    for (let i = 0; i < 64; i++) {
+      const v = b[i];
+      if (!v || sideOf(v) !== side) continue;
+      const js = jumpSeqs(b, i);
+      if (js.length) { jumps.push(...js); continue; }
+      if (jumps.length) continue;
+      const r = i >> 3, c = i & 7;
+      for (const [dr, dc] of dirsFor(v)) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr > 7 || nc < 0 || nc > 7) continue;
+        const t = nr * 8 + nc;
+        if (!b[t]) steps.push({ from: i, path: [t], caps: [] });
+      }
+    }
+    return jumps.length ? jumps : steps;
+  }
+  function applyMove(b, m) {
+    const nb = b.slice();
+    let v = nb[m.from];
+    nb[m.from] = 0;
+    for (const x of m.caps) nb[x] = 0;
+    const to = m.path[m.path.length - 1], r = to >> 3;
+    if (v === 1 && r === 0) v = 2;
+    if (v === -1 && r === 7) v = -2;
+    nb[to] = v;
+    return nb;
+  }
+
+  // ---- Computer player (red) ----
+  function evaluate(b) {   // higher is better for red
+    let s = 0;
+    for (let i = 0; i < 64; i++) {
+      const v = b[i]; if (!v) continue;
+      const r = i >> 3, c = i & 7, centre = c >= 2 && c <= 5 && r >= 2 && r <= 5 ? 4 : 0;
+      if (v === -1) s += 100 + r * 5 + centre + (r === 0 ? 8 : 0);
+      else if (v === -2) s += 175 + centre;
+      else if (v === 1) s -= 100 + (7 - r) * 5 + centre + (r === 7 ? 8 : 0);
+      else s -= 175 + centre;
+    }
+    return s;
+  }
+  function search(b, depth, alpha, beta, side, ext) {
+    const moves = allMoves(b, side);
+    if (!moves.length) return -100000 - depth;
+    const capturing = moves[0].caps.length > 0;
+    if (depth <= 0 && !(capturing && ext < 6)) return (side === 'r' ? 1 : -1) * evaluate(b);
+    const nd = depth <= 0 ? 0 : depth - 1, ne = depth <= 0 ? ext + 1 : ext;
+    let best = -Infinity;
+    for (const m of moves) {
+      const s = -search(applyMove(b, m), nd, -beta, -alpha, other(side), ne);
+      if (s > best) best = s;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+  function cpuMove(b, level) {
+    const moves = allMoves(b, 'r');
+    if (!moves.length) return null;
+    if (level === 'easy' || (level === 'medium' && Math.random() < 0.25)) return K.rand(moves);
+    const depth = level === 'medium' ? 2 : 6, noise = level === 'medium' ? 30 : 0;
+    let best = -Infinity, picks = [];
+    for (const m of moves) {
+      const s = -search(applyMove(b, m), depth - 1, -Infinity, Infinity, 'b', 0) + Math.random() * noise;
+      if (s > best) { best = s; picks = [m]; } else if (s === best) picks.push(m);
+    }
+    return K.rand(picks);
+  }
+
+  // ---- Board squares and pieces ----
+  const squares = [];
+  for (let i = 0; i < 64; i++) {
+    let el;
+    if (isDark(i)) {
+      el = document.createElement('button');
+      el.type = 'button'; el.className = 'sq dark'; el.setAttribute('role', 'gridcell');
+      el.addEventListener('click', () => tapSquare(i));
+    } else {
+      el = document.createElement('div');
+      el.className = 'sq';
+    }
+    squares.push(el);
+    $('squares').appendChild(el);
+  }
+
+  let pieceEls = {};
+  const place = (el, i) => { el.style.setProperty('--r', i >> 3); el.style.setProperty('--c', i & 7); };
+  function buildPieces(enter) {
+    layer.innerHTML = ''; pieceEls = {};
+    let n = 0;
+    S.board.forEach((v, i) => {
+      if (!v) return;
+      const el = document.createElement('div');
+      el.className = 'pc' + (enter ? ' enter' : '');
+      el.style.setProperty('--n', n++);
+      place(el, i);
+      el.innerHTML = K.disc(sideOf(v), isKing(v));
+      layer.appendChild(el);
+      pieceEls[i] = el;
+    });
+  }
+
+  // UI state that is not saved: the selected piece and a jump that is still going.
+  let sel = null, chain = null, stepIdx = 0, turnCaptured = false, busy = false;
+  let movesCache = null;
+  const legal = () => movesCache || (movesCache = allMoves(S.board, S.turn));
+
+  function renderSquares() {
+    const over = S.over, human = !over && !cpuTurn() && !busy;
+    const moves = over ? [] : legal();
+    const mustJump = moves.length > 0 && moves[0].caps.length > 0;
+    let dests = [];
+    if (chain) dests = chain.map(m => m.path[stepIdx]);
+    else if (sel != null && human) dests = moves.filter(m => m.from === sel).map(m => m.path[0]);
+    const must = human && !chain && sel == null && mustJump ? new Set(moves.map(m => m.from)) : new Set();
+    squares.forEach((sq, i) => {
+      if (!isDark(i)) return;
+      const v = S.board[i];
+      sq.classList.toggle('sel', i === sel);
+      sq.classList.toggle('dest', dests.includes(i));
+      sq.classList.toggle('must', must.has(i));
+      sq.classList.toggle('last', i === S.lastFrom || i === S.lastTo);
+      sq.disabled = !!(over && !over.p);
+      sq.setAttribute('aria-disabled', String(!over && !human));
+      sq.setAttribute('aria-label', `Row ${(i >> 3) + 1}, column ${(i & 7) + 1}: ${v ? NAME[sideOf(v)] + (isKing(v) ? ' king' : ' piece') : dests.includes(i) ? 'move here' : 'empty'}`);
+    });
+    for (const [i, el] of Object.entries(pieceEls)) el.classList.toggle('lift', +i === sel);
+    boardEl.dataset.turn = S.turn;
+  }
+
+  function renderScores() {
+    const cpu = S.mode === 'cpu', sc = score();
+    $('lbl-b').textContent = cpu ? 'You' : 'Blue';
+    $('lbl-r').textContent = cpu ? 'Computer' : 'Red';
+    $('n-b').textContent = sc.b; $('n-r').textContent = sc.r; $('n-d').textContent = sc.D;
+    $('score-b').classList.toggle('turn', !S.over && S.turn === 'b');
+    $('score-r').classList.toggle('turn', !S.over && S.turn === 'r');
+  }
+
+  function renderControls() {
+    const cpu = S.mode === 'cpu';
+    $('mode-2p').setAttribute('aria-pressed', String(!cpu));
+    $('mode-cpu').setAttribute('aria-pressed', String(cpu));
+    $('level').hidden = !cpu;
+    for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).setAttribute('aria-pressed', String(S.level === l));
+    $('level-note').textContent = NOTES[S.level];
+  }
+
+  let statusKey = '', round = 0;
+  function renderStatus() {
+    const over = S.over, cpu = S.mode === 'cpu', ct = cpuTurn();
+    const kind = over ? (over.p ? 'win' : 'draw') : S.ply === 0 ? 'fresh' : 'turn';
+    const key = [kind, over ? over.p : '', S.turn, S.mode, round].join('|');
+    if (key !== statusKey) {
+      statusKey = key;
+      const big = (p, cls) => `<span class="big ${cls}">${K.disc(p)}</span>`;
+      let html;
+      if (kind === 'win') {
+        const cpuWon = cpu && over.p === 'r';
+        html = big(over.p, cpuWon ? 'spin' : 'jump party') + `<mark>${cpu ? (cpuWon ? 'Computer wins!' : 'You win!') : NAME[over.p] + ' wins!'}</mark>`;
+      } else if (kind === 'draw') {
+        html = big('b', 'small bonk-l') + big('r', 'small bonk-r') + `<mark>${cpu && S.level === 'hard' ? 'Draw! Well played!' : 'Draw!'}</mark>`;
+      } else if (kind === 'fresh') {
+        html = big(S.turn, ct ? 'pop think' : 'pop bob') + `<span class="say">${cpu ? (ct ? 'Computer starts!' : 'You start!') : NAME[S.turn] + ' starts!'}</span>`;
+      } else if (ct) {
+        html = big('r', 'flip think') + '<span class="say">Thinking<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>';
+      } else {
+        html = big(S.turn, 'flip bob') + `<span class="say">${cpu ? 'Your turn' : NAME[S.turn] + '’s turn'}</span>`;
+      }
+      statusEl.innerHTML = html + `<span class="next${kind === 'win' ? ' tap' : ''}"></span>`;
+    }
+    let note = '';
+    if (over && over.p) note = 'Tap the board to play again';
+    else if (over) note = countdown > 0 ? `Next round in ${countdown}…` : '';
+    else if (!ct && chain) note = 'Keep jumping!';
+    else if (!ct && legal()[0] && legal()[0].caps.length) note = cpu ? 'You must jump!' : `${NAME[S.turn]} must jump!`;
+    statusEl.querySelector('.next').textContent = note;
+  }
+
+  function render() { movesCache = null; renderSquares(); renderScores(); renderStatus(); renderControls(); }
+  const save = () => K.store.save(STORE, S);
+
+  // ---- Moving ----
+  // Move one step of a move: slide the piece, pop a jumped piece, crown at the far side.
+  function moveStep(from, to, cap) {
+    let v = S.board[from];
+    S.board[from] = 0;
+    let crowned = false;
+    if (v === 1 && to >> 3 === 0) { v = 2; crowned = true; }
+    if (v === -1 && to >> 3 === 7) { v = -2; crowned = true; }
+    S.board[to] = v;
+    const el = pieceEls[from];
+    delete pieceEls[from];
+    if (el) {
+      pieceEls[to] = el;
+      el.classList.add('moving');
+      place(el, to);
+      setTimeout(() => el.classList.remove('moving'), 320);
+    }
+    if (cap != null) {
+      S.board[cap] = 0;
+      const ce = pieceEls[cap];
+      delete pieceEls[cap];
+      if (ce) { setTimeout(() => ce.classList.add('taken'), 130); setTimeout(() => ce.remove(), 520); }
+      turnCaptured = true;
+      K.sfx('capture', 0.1);
+    } else K.sfx(sideOf(v));
+    if (crowned && el) {
+      setTimeout(() => { el.innerHTML = K.disc(sideOf(v), true); el.classList.add('crowned'); K.sfx('king'); }, 260);
+    }
+    S.lastTo = to;
+    movesCache = null;
+  }
+
+  function tapSquare(i) {
+    if (erasing || busy) return;
+    if (S.over) return;   // a tap anywhere on the board after a win is handled below
+    if (cpuTurn()) { K.replay(statusEl.querySelector('.big'), 'nudge'); K.sfx('nope'); return; }
+    const moves = legal();
+    if (chain) {   // in the middle of a multi-jump: only the next jump is allowed
+      if (chain.some(m => m.path[stepIdx] === i)) step(i);
+      else { K.replay(pieceEls[sel], 'nope'); K.sfx('nope'); }
+      return;
+    }
+    const v = S.board[i];
+    if (v && sideOf(v) === S.turn) {
+      if (moves.some(m => m.from === i)) { sel = sel === i ? null : i; K.sfx('pick'); renderSquares(); }
+      else {
+        K.replay(pieceEls[i], 'nope'); K.sfx('nope');
+        if (moves[0] && moves[0].caps.length) K.replay(statusEl.querySelector('.next'), 'nudge');
+      }
+      return;
+    }
+    if (v && sel == null) {   // the other side's piece: not your turn to move it
+      K.replay(pieceEls[i], 'nope'); K.replay(statusEl.querySelector('.big'), 'nudge'); K.sfx('nope');
+      return;
+    }
+    if (sel != null && moves.some(m => m.from === sel && m.path[0] === i)) { step(i); return; }
+    if (sel != null) { sel = null; renderSquares(); }
+  }
+
+  function step(to) {
+    const cands = (chain || legal().filter(m => m.from === sel)).filter(m => m.path[stepIdx] === to);
+    if (!cands.length) return;
+    if (stepIdx === 0) S.lastFrom = sel;
+    moveStep(sel, to, cands[0].caps.length ? cands[0].caps[stepIdx] : null);
+    stepIdx++;
+    const rest = cands.filter(m => m.path.length > stepIdx);
+    if (rest.length) { chain = rest; sel = to; renderSquares(); renderStatus(); }
+    else { chain = null; sel = null; stepIdx = 0; endTurn(); }
+  }
+
+  function endTurn() {
+    S.quiet = turnCaptured ? 0 : S.quiet + 1;
+    turnCaptured = false;
+    S.ply++;
+    S.turn = other(S.turn);
+    movesCache = null;
+    let result;
+    if (!legal().length) result = { p: other(S.turn) };
+    else if (S.quiet >= QUIET_LIMIT) result = { p: null };
+    if (result) {
+      S.over = result;
+      score()[result.p || 'D']++;
+      S.nextStarter = result.p ? other(result.p) : other(S.starter);
+      endedAt = Date.now();
+    }
+    render(); save();
+    if (result) {
+      K.replay($(result.p ? 'n-' + result.p : 'n-d'), 'bump');
+      if (!result.p) {
+        if (S.mode === 'cpu' && S.level === 'hard') { K.sfx('win'); K.confetti(boardEl); }
+        else { K.sfx('draw'); K.replay(boardEl, 'shrug'); }
+        scheduleNext();
+      } else {
+        let n = 0;
+        for (const [i, el] of Object.entries(pieceEls)) {
+          const mine = sideOf(S.board[i]) === result.p;
+          el.classList.toggle('cheer', mine); el.classList.toggle('dim', !mine);
+          if (mine) el.style.setProperty('--n', n++);
+        }
+        if (S.mode === 'cpu' && result.p === 'r') K.sfx('lose');
+        else { K.sfx('win'); K.confetti(boardEl); }
+      }
+    }
+    maybeCpu();
+  }
+
+  let autoTimer, cpuTimer, countdown = 0, endedAt = 0, erasing = false;
+  function scheduleNext() {
+    clearInterval(autoTimer);
+    countdown = 3; renderStatus();
+    autoTimer = setInterval(() => { countdown--; if (countdown <= 0) newRound(); else renderStatus(); }, 1000);
+  }
+
+  // The computer picks a whole move, then plays it one jump at a time so you can follow it.
+  function maybeCpu() {
+    clearTimeout(cpuTimer);
+    if (erasing || S.over || !cpuTurn()) return;
+    cpuTimer = setTimeout(() => {
+      const m = cpuMove(S.board, S.level);
+      if (!m) return;
+      busy = true; sel = m.from; renderSquares();
+      let k = 0;
+      const next = () => {
+        if (k === 0) S.lastFrom = m.from;
+        moveStep(k === 0 ? m.from : m.path[k - 1], m.path[k], m.caps.length ? m.caps[k] : null);
+        sel = m.path[k]; renderSquares();
+        k++;
+        if (k < m.path.length) cpuTimer = setTimeout(next, 420);
+        else cpuTimer = setTimeout(() => { busy = false; sel = null; endTurn(); }, 280);
+      };
+      cpuTimer = setTimeout(next, 280);
+    }, 550);
+  }
+
+  // Sweep the pieces away, then set up a fresh board.
+  function newRound() {
+    clearInterval(autoTimer); clearTimeout(cpuTimer);
+    countdown = 0; busy = false; sel = null; chain = null; stepIdx = 0; turnCaptured = false;
+    if (erasing) return;
+    if (!K.reduceMotion()) {
+      erasing = true;
+      mainEl.classList.add('erasing');
+      K.sfx('erase');
+      setTimeout(() => { erasing = false; mainEl.classList.remove('erasing'); resetBoard(); }, 520);
+    } else resetBoard();
+  }
+  function resetBoard() {
+    round++;
+    S.starter = S.nextStarter || 'b';
+    S.turn = S.starter;
+    S.board = startBoard();
+    S.over = null; S.quiet = 0; S.ply = 0; S.lastFrom = S.lastTo = null;
+    buildPieces(true);
+    render(); save(); maybeCpu();
+  }
+
+  const dropScores = () => { for (const id of ['n-b', 'n-r', 'n-d']) K.replay($(id), 'drop'); };
+  function setMode(m) {
+    if (S.mode === m) return;
+    S.mode = m; S.nextStarter = 'b';
+    renderScores(); renderControls(); dropScores();
+    newRound();
+  }
+  function setLevel(l) {
+    if (S.level === l) return;
+    S.level = l; S.nextStarter = 'b';
+    renderScores(); renderControls(); dropScores();
+    K.replay($('level-note'), 'swap');
+    newRound();
+  }
+
+  // After a win, a tap anywhere on the board starts the next round.
+  boardEl.addEventListener('click', () => {
+    if (S.over && S.over.p && !erasing && Date.now() - endedAt > 800) newRound();
+  });
+
+  $('reset').addEventListener('click', () => {
+    S.scores[scoreKey()] = blankScore(); S.nextStarter = 'b';
+    renderScores(); dropScores(); save();
+    newRound();
+  });
+  $('mode-2p').addEventListener('click', () => setMode('2p'));
+  $('mode-cpu').addEventListener('click', () => setMode('cpu'));
+  for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => setLevel(l));
+  K.bindSound($('sound'));
+
+  function normalize(d) {
+    const s = {
+      board: startBoard(), turn: 'b', starter: 'b', nextStarter: 'b', mode: '2p', level: 'medium',
+      over: null, quiet: 0, ply: 0, lastFrom: null, lastTo: null,
+      scores: { '2p': blankScore(), easy: blankScore(), medium: blankScore(), hard: blankScore() }
+    };
+    if (!d || typeof d !== 'object') return s;
+    const P = v => v === 'b' || v === 'r' ? v : null;
+    if (Array.isArray(d.board) && d.board.length === 64) s.board = d.board.map((v, i) => isDark(i) && [1, 2, -1, -2].includes(v) ? v : 0);
+    for (const k of ['turn', 'starter', 'nextStarter']) if (P(d[k])) s[k] = d[k];
+    if (d.mode === 'cpu') s.mode = 'cpu';
+    if (NOTES[d.level]) s.level = d.level;
+    if (d.over && typeof d.over === 'object') s.over = { p: P(d.over.p) };
+    for (const k of ['quiet', 'ply']) if (Number.isInteger(d[k]) && d[k] >= 0) s[k] = d[k];
+    for (const k of ['lastFrom', 'lastTo']) if (Number.isInteger(d[k]) && d[k] >= 0 && d[k] < 64) s[k] = d[k];
+    for (const k of Object.keys(s.scores)) {
+      const v = d.scores && d.scores[k];
+      if (v) s.scores[k] = { b: +v.b || 0, r: +v.r || 0, D: +v.D || 0 };
+    }
+    return s;
+  }
+
+  function start(data) {
+    S = normalize(data && data.board ? data : K.store.load(STORE));
+    buildPieces(true);
+    render();
+    if (S.over && !S.over.p) scheduleNext();
+    maybeCpu();
+  }
+  window.claude?.hot?.snapshot?.(() => S);
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>

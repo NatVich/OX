@@ -2,627 +2,120 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Graph Paper X O</title>
+<title>Paper Games</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
 <style>
-/* Layout: one centered notebook sheet — scoreboard, 3x3 board drawn in pen, controls below.
-   Motion: pen on paper — strokes draw in, marks stamp down and cheer, the board is rubbed out between rounds. */
-:root {
-  --paper: #f7f9fb;
-  --grid: #d6e2ee;
-  --ink: #1f2a3a;
-  --muted: #5b6b7f;
-  --x: #2a3f8f;      /* ballpoint blue */
-  --o: #c2343c;      /* red marker */
-  --hl: #ffe98a;     /* highlighter */
-  --line: #33415a;
-  --font-hand: "Gochi Hand", "Comic Sans MS", "Segoe Print", cursive;
-  --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
-  --spring: cubic-bezier(.3, 1.6, .5, 1);
+/* Home: three game cards taped onto the notebook page. Each card's drawing inks itself in. */
+main.home { max-width: 960px; gap: 28px; padding-top: 12px; }
+main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
+.lede { max-width: 58ch; margin: 0; font-size: 1.05rem; line-height: 1.55; color: var(--muted); animation: say .5s ease-out .3s both; }
+.games { list-style: none; margin: 0; padding: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 40px 28px; }
+.games li { min-width: 0; }
+.card {
+  position: relative; display: flex; flex-direction: column; gap: 10px; height: 100%; box-sizing: border-box;
+  padding: 22px 20px 20px; background: var(--card); color: var(--ink); text-decoration: none; border-radius: 3px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 25%, transparent), 0 14px 26px -18px rgba(0, 0, 0, .55);
+  transform: rotate(var(--tilt, -1deg));
+  transition: transform .3s var(--spring), box-shadow .3s;
+  animation: deal .6s var(--spring) both; animation-delay: calc(.15s + var(--n, 0) * .12s);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #14202e; --grid: #22344a; --ink: #e6edf5; --muted: #93a4b8;
-    --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; color-scheme: dark;
-  }
+.card::before {   /* a strip of tape holding the card */
+  content: ""; position: absolute; top: -11px; left: 50%; width: 90px; height: 24px;
+  transform: translateX(-50%) rotate(calc(var(--tilt, -1deg) * -3));
+  background: color-mix(in srgb, var(--hl) 75%, transparent); opacity: .9;
 }
-:root[data-theme="dark"] {
-  --paper: #14202e; --grid: #22344a; --ink: #e6edf5; --muted: #93a4b8;
-  --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; color-scheme: dark;
-}
-[hidden] { display: none !important; }
-button { -webkit-tap-highlight-color: transparent; }
-html, body { min-height: 100%; }
-body {
-  background-color: var(--paper);
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 24px 24px;
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-size: 16px;
-  margin: 0;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 32px;
-}
-main { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-h1 { font-family: var(--font-hand); font-weight: 400; font-size: 2.6rem; margin: 0; line-height: 1; text-wrap: balance; }
-h1 span { display: inline-block; animation: drop .6s var(--spring) both; }
-h1 .amp { animation-delay: .12s; }
-h1 .o { animation-delay: .24s; }
-h1 .x { color: var(--x); } h1 .o { color: var(--o); }
-
-.score { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-variant-numeric: tabular-nums; }
-.score div { display: flex; flex-direction: column; align-items: center; padding: 6px 0; border-bottom: 2px solid transparent; transition: border-color .3s; }
-.score div.turn { border-bottom-color: currentColor; }
-.score .lbl { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.score .n { font-family: var(--font-body); font-weight: 700; font-size: 1.7rem; line-height: 1.2; }
-.score .n.bump { animation: bump .6s var(--spring) .35s both; }
-.score .n.drop { animation: drop .45s var(--spring) both; }
-.score .sx { color: var(--x); } .score .so { color: var(--o); } .score .sd { color: var(--muted); }
-
-.status { font-family: var(--font-hand); font-size: 2rem; line-height: 1.1; min-height: 7rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 4px 12px; text-align: center; }
-.status .big { width: 4.5rem; height: 4.5rem; flex: none; }
-.status .big svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.status .big path { fill: none; stroke-width: 11; stroke-linecap: round; }
-.status .big .mx { stroke: var(--x); } .status .big .mo { stroke: var(--o); }
-.status .big.small { width: 3rem; height: 3rem; }
-@media (max-width: 360px) {
-  .status { font-size: 1.6rem; }
-  .status .big { width: 3.75rem; height: 3.75rem; }
-  .status .big.small { width: 2.5rem; height: 2.5rem; }
-}
-.status mark { background: linear-gradient(transparent 45%, var(--hl) 45%, var(--hl) 90%, transparent 90%); color: inherit; padding: 0 4px; }
-.status .say, .status mark { display: inline-block; animation: say .35s ease-out .1s both; }
-.status .next { flex-basis: 100%; font-family: var(--font-body); font-size: .9rem; color: var(--muted); animation: say .35s ease-out .45s both; }
-.status .next.tap { animation: say .35s ease-out .45s both, breathe 1.8s ease-in-out 1.2s infinite; }
-.status .dots i { display: inline-block; font-style: normal; animation: dot 1s ease-in-out infinite; }
-.status .dots i:nth-child(2) { animation-delay: .15s; }
-.status .dots i:nth-child(3) { animation-delay: .3s; }
-/* How the big mark arrives */
-.status .pop { animation: pop .45s var(--spring) both; }
-.status .flip { animation: flip .4s cubic-bezier(.3, 1.4, .5, 1) both; }
-.status .jump { animation: jump .7s var(--spring) both; }
-.status .spin { animation: spin .8s cubic-bezier(.3, 1.3, .5, 1) both; }
-.status .bonk-l { animation: bonk-l .6s var(--spring) both; }
-.status .bonk-r { animation: bonk-r .6s var(--spring) both; }
-/* What it does while it waits */
-.status .bob svg { animation: bob 2.4s ease-in-out .5s infinite; }
-.status .think svg { animation: think 1s ease-in-out infinite; }
-.status .party svg { animation: party .5s ease-in-out .7s 3; }
-.status .big.nudge { animation: nudge .45s ease-in-out; }
-
-.board { position: relative; width: 100%; aspect-ratio: 1; max-width: 100%; }
-.board.shrug { animation: shrug .7s ease-in-out; }
-.board svg.grid, .board svg.win { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.board svg.grid path { stroke: var(--line); stroke-width: 3; fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .45s ease-out .1s forwards; }
-.board svg.grid path:nth-child(2) { animation-delay: .25s; }
-.board svg.grid path:nth-child(3) { animation-delay: .4s; }
-.board svg.grid path:nth-child(4) { animation-delay: .55s; }
-.cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
-.cell { appearance: none; background: transparent; border: 0; padding: 0; margin: 0; position: relative; min-width: 0; min-height: 0; cursor: pointer; border-radius: 8px; }
-.cell:disabled, .cell[aria-disabled="true"] { cursor: default; }
-.cell:focus-visible { outline: 3px dashed var(--muted); outline-offset: -8px; }
-.cell svg { position: absolute; inset: 14%; width: 72%; height: 72%; display: block; overflow: visible; transform-origin: center; }
-.cell svg.stamp { animation: stamp .4s var(--spring); }
-.cell path, .cell circle { fill: none; stroke-width: 9; stroke-linecap: round; }
-.cell .mx { stroke: var(--x); } .cell .mo { stroke: var(--o); }
-.cell .draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .28s ease-out forwards; }
-.cell .draw.d2 { animation-delay: .18s; }
-.cell.dim { opacity: .35; transition: opacity .3s; }
-.cell.nope { animation: nope .4s ease-in-out; }
-.cell.cheer { z-index: 1; animation: cheer .6s var(--spring) both; animation-delay: calc(.42s + var(--k, 0) * .12s); }
-main.erasing .cell svg { animation: erase .28s ease-in forwards; animation-delay: calc(var(--i, 0) * 20ms); }
-main.erasing svg.win, main.erasing .status { opacity: 0; transition: opacity .25s; }
-@media (hover: hover) {
-  .cells:not([data-turn]) .cell:not(:disabled):not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--hl) 35%, transparent); }
-  /* A faint preview of the mark you are about to draw */
-  .cells[data-turn] .cell:empty:hover::after {
-    content: ""; position: absolute; inset: 14%; pointer-events: none;
-    background: var(--ghost-c);
-    -webkit-mask: var(--ghost) center / contain no-repeat;
-    mask: var(--ghost) center / contain no-repeat;
-    opacity: .3; animation: ghost .2s ease-out;
-  }
-}
-.cells[data-turn="X"] { --ghost-c: var(--x); --ghost: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M12 14 C 40 42, 60 60, 88 88 M86 12 C 60 40, 38 62, 14 88' fill='none' stroke='black' stroke-width='9' stroke-linecap='round'/%3E%3C/svg%3E"); }
-.cells[data-turn="O"] { --ghost-c: var(--o); --ghost: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M52 10 C 80 10, 92 34, 90 54 C 88 78, 68 92, 48 90 C 24 88, 9 70, 10 48 C 12 26, 30 11, 56 13' fill='none' stroke='black' stroke-width='9' stroke-linecap='round'/%3E%3C/svg%3E"); }
-.board svg.win line { stroke: var(--ink); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .45s ease-out forwards; }
-
-.controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-.seg { display: inline-flex; border: 2px solid var(--line); border-radius: 999px; overflow: hidden; }
-.seg button, .btn {
-  font: 700 .9rem var(--font-body); color: var(--ink); background: var(--paper);
-  border: 0; padding: 9px 16px; cursor: pointer;
-  transition: transform .1s, background-color .2s, color .2s;
-}
-.seg button:active, .btn:active { transform: scale(.95); }
-.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.btn { border: 2px solid var(--line); border-radius: 999px; }
-.btn.reset { flex-basis: 100%; max-width: 320px; font-size: 1.25rem; padding: 14px 24px; background: var(--o); border-color: var(--o); color: var(--paper); }
-@media (hover: hover) { .btn.reset:hover { filter: brightness(1.08); } }
-.seg button:focus-visible, .btn:focus-visible { outline: 3px solid var(--x); outline-offset: 2px; }
-.btn.reset:focus-visible { outline-color: var(--o); outline-offset: 3px; }
-.btn.sound[aria-pressed="false"] { color: var(--muted); }
-.level { flex-basis: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; animation: say .3s ease-out; }
-.level .seg button { padding: 10px 18px; font-size: 1rem; }
-.level-note { margin: 0; font-size: .85rem; color: var(--muted); text-align: center; text-wrap: balance; }
-.level-note.swap { animation: swap .3s ease-out; }
-.hint { text-align: center; font-size: .85rem; color: var(--muted); margin: 0; }
-#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
-
-@keyframes ink { to { stroke-dashoffset: 0; } }
-@keyframes drop { from { transform: translateY(-18px) scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes bump { 0%, 100% { transform: none; } 35% { transform: scale(1.55) rotate(-4deg); } }
-@keyframes say { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes swap { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
-@keyframes dot { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
-@keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes flip { from { transform: rotateY(90deg) scale(.7); } to { transform: none; } }
-@keyframes jump { 0% { transform: scale(.3) rotate(-20deg); opacity: 0; } 60% { transform: scale(1.25) rotate(8deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
-@keyframes spin { from { transform: rotate(-360deg) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes bonk-l { 0% { transform: translateX(-48px); opacity: 0; } 55% { transform: translateX(8px) rotate(12deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
-@keyframes bonk-r { 0% { transform: translateX(48px); opacity: 0; } 55% { transform: translateX(-8px) rotate(-12deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
-@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-@keyframes think { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
-@keyframes party { 0%, 100% { transform: none; } 25% { transform: rotate(-14deg) scale(1.08); } 75% { transform: rotate(14deg) scale(1.08); } }
-@keyframes nudge { 0%, 100% { transform: none; } 20% { transform: translateX(-7px) rotate(-6deg); } 40% { transform: translateX(7px) rotate(6deg); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
-@keyframes stamp { 0% { transform: scale(.75); } 60% { transform: scale(1.08); } 100% { transform: none; } }
-@keyframes cheer { 0%, 100% { transform: none; } 40% { transform: scale(1.2) rotate(-6deg); } 70% { transform: scale(.95) rotate(3deg); } }
-@keyframes nope { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
-@keyframes erase { to { transform: scale(.15) rotate(-30deg); opacity: 0; } }
-@keyframes shrug { 0%, 100% { transform: none; } 25% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.4deg); } 75% { transform: rotate(-.8deg); } }
-@keyframes ghost { from { transform: scale(.8); opacity: 0; } to { transform: none; opacity: .3; } }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important; animation-delay: 0s !important;
-    animation-iteration-count: 1 !important; transition-duration: .01ms !important;
-  }
-}
+@media (hover: hover) { .card:hover { transform: rotate(0) translateY(-6px); } }
+.card:active { transform: rotate(0) scale(.98); }
+.card:focus-visible { outline: 3px solid var(--x); outline-offset: 5px; }
+.preview { width: 100%; height: auto; aspect-ratio: 4 / 3; display: block; }
+.preview .ln { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .5s ease-out forwards; animation-delay: calc(.5s + var(--n, 0) * .12s + var(--d, 0) * .1s); }
+.preview .mx { stroke: var(--x); stroke-width: 5; } .preview .mo { stroke: var(--o); stroke-width: 5; }
+.preview .pc { animation: pop .4s var(--spring) both; animation-delay: calc(.9s + var(--n, 0) * .12s + var(--d, 0) * .08s); transform-box: fill-box; transform-origin: center; }
+.preview .pb { fill: var(--x); } .preview .pr { fill: var(--o); }
+.preview .hatch { fill: color-mix(in srgb, var(--line) 18%, transparent); }
+.preview .crown { fill: var(--gold); stroke: var(--gold-edge); stroke-width: 1; stroke-linejoin: round; }
+.name { font-family: var(--font-hand); font-size: 2.1rem; line-height: 1; }
+.desc { font-size: .95rem; line-height: 1.45; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.meta span { font-size: .75rem; font-weight: 700; letter-spacing: .04em; color: var(--muted); border: 1.5px solid color-mix(in srgb, var(--line) 35%, transparent); border-radius: 999px; padding: 3px 9px; }
+.play { margin-top: auto; align-self: flex-start; font-weight: 700; font-size: .95rem; color: var(--paper); background: var(--ink); border-radius: 999px; padding: 9px 18px; transition: transform .2s var(--spring); }
+@media (hover: hover) { .card:hover .play { transform: translateX(4px); } }
+.foot { margin: 8px 0 0; font-size: .85rem; color: var(--muted); }
+@keyframes deal { from { transform: translateY(24px) rotate(calc(var(--tilt, -1deg) * 4)); opacity: 0; } to { transform: rotate(var(--tilt, -1deg)); opacity: 1; } }
 </style>
 
-<main>
-  <h1><span class="x">X</span> <span class="amp">&amp;</span> <span class="o">O</span></h1>
+<main class="home">
+  <h1><span>Paper</span> <span>Games</span></h1>
+  <p class="lede">Three classic games drawn on graph paper. Play with a friend on one screen, or against the computer on Easy, Medium or Hard.</p>
 
-  <div class="score" aria-live="polite">
-    <div class="sx" id="score-x"><span class="lbl" id="lbl-x">Player X</span><span class="n" id="n-x">0</span></div>
-    <div class="sd"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
-    <div class="so" id="score-o"><span class="lbl" id="lbl-o">Player O</span><span class="n" id="n-o">0</span></div>
-  </div>
-
-  <div class="status" id="status" aria-live="polite"></div>
-
-  <div class="board" id="board">
-    <svg class="grid" viewBox="0 0 300 300" aria-hidden="true">
-      <path pathLength="1" d="M101 8 C 99 110, 102 200, 100 292"></path>
-      <path pathLength="1" d="M200 6 C 202 100, 198 210, 201 294"></path>
-      <path pathLength="1" d="M8 100 C 110 102, 200 98, 292 101"></path>
-      <path pathLength="1" d="M6 199 C 100 201, 210 197, 294 200"></path>
-    </svg>
-    <div class="cells" id="cells" role="grid" aria-label="Game board"></div>
-    <svg class="win" id="win" viewBox="0 0 300 300" aria-hidden="true"></svg>
-  </div>
-
-  <div class="controls">
-    <div class="seg" role="group" aria-label="Opponent">
-      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
-      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
-    </div>
-    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
-    <div class="level" id="level" hidden>
-      <div class="seg" role="group" aria-label="Computer level">
-        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
-        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
-        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
-      </div>
-      <p class="level-note" id="level-note"></p>
-    </div>
-    <button class="btn reset" id="reset" type="button">Reset score</button>
-  </div>
-  <p class="hint">Three in a row wins. After a win, tap the board to play again. After a draw, a new round starts by itself. The loser goes first. Scores are saved on this device.</p>
+  <ul class="games">
+    <li>
+      <a class="card" href="ox.html" style="--n:0; --tilt:-1.4deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <path class="ln" pathLength="1" style="--d:0" d="M66 14 C 65 45, 67 75, 66 106"/>
+          <path class="ln" pathLength="1" style="--d:1" d="M95 13 C 96 44, 94 76, 95 107"/>
+          <path class="ln" pathLength="1" style="--d:2" d="M36 44 C 65 45, 95 43, 125 44"/>
+          <path class="ln" pathLength="1" style="--d:3" d="M35 75 C 65 76, 95 74, 126 75"/>
+          <path class="ln mx" pathLength="1" style="--d:4" d="M42 20 L 59 38 M59 20 L 42 38"/>
+          <path class="ln mo" pathLength="1" style="--d:5" d="M81 50 C 90 50, 90 69, 80 69 C 71 69, 71 50, 82 51"/>
+          <path class="ln mx" pathLength="1" style="--d:6" d="M101 81 L 118 99 M118 81 L 101 99"/>
+          <path class="ln mo" pathLength="1" style="--d:7" d="M111 20 C 120 20, 120 38, 110 38 C 101 38, 101 20, 112 21"/>
+        </svg>
+        <span class="name">X &amp; O</span>
+        <span class="desc">Take turns drawing X and O. Get three in a row to win.</span>
+        <span class="meta"><span>3 × 3 board</span><span>Quick game</span></span>
+        <span class="play">Play X &amp; O →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="four-in-a-row.html" style="--n:1; --tilt:1.1deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <path class="ln" pathLength="1" style="--d:0" d="M31 12 C 30 50, 32 80, 31 106"/>
+          <path class="ln" pathLength="1" style="--d:1" d="M129 12 C 130 50, 128 80, 129 106"/>
+          <path class="ln" pathLength="1" style="--d:2" d="M24 107 C 60 108, 100 106, 136 107"/>
+          <circle class="pc pb" style="--d:0" cx="38" cy="99" r="6"/>
+          <circle class="pc pr" style="--d:1" cx="52" cy="99" r="6"/>
+          <circle class="pc pb" style="--d:2" cx="66" cy="99" r="6"/>
+          <circle class="pc pr" style="--d:3" cx="66" cy="85" r="6"/>
+          <circle class="pc pb" style="--d:4" cx="80" cy="99" r="6"/>
+          <circle class="pc pr" style="--d:5" cx="80" cy="85" r="6"/>
+          <circle class="pc pb" style="--d:6" cx="80" cy="71" r="6"/>
+          <circle class="pc pr" style="--d:7" cx="94" cy="99" r="6"/>
+          <circle class="pc pb" style="--d:8" cx="94" cy="85" r="6"/>
+          <circle class="pc pr" style="--d:9" cx="108" cy="99" r="6"/>
+          <circle class="pc pb" style="--d:10" cx="108" cy="57" r="6" opacity=".35"/>
+        </svg>
+        <span class="name">Four in a Row</span>
+        <span class="desc">Drop discs into the columns. Line up four in any direction before the other player does.</span>
+        <span class="meta"><span>7 × 6 board</span><span>Plan ahead</span></span>
+        <span class="play">Play Four in a Row →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="checkers.html" style="--n:2; --tilt:-.7deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <rect class="hatch" x="44" y="14" width="18" height="18"/><rect class="hatch" x="80" y="14" width="18" height="18"/><rect class="hatch" x="116" y="14" width="18" height="18"/>
+          <rect class="hatch" x="26" y="32" width="18" height="18"/><rect class="hatch" x="62" y="32" width="18" height="18"/><rect class="hatch" x="98" y="32" width="18" height="18"/>
+          <rect class="hatch" x="44" y="50" width="18" height="18"/><rect class="hatch" x="80" y="50" width="18" height="18"/><rect class="hatch" x="116" y="50" width="18" height="18"/>
+          <rect class="hatch" x="26" y="68" width="18" height="18"/><rect class="hatch" x="62" y="68" width="18" height="18"/><rect class="hatch" x="98" y="68" width="18" height="18"/>
+          <rect class="hatch" x="44" y="86" width="18" height="18"/><rect class="hatch" x="80" y="86" width="18" height="18"/><rect class="hatch" x="116" y="86" width="18" height="18"/>
+          <path class="ln" pathLength="1" style="--d:0" d="M26 14 C 70 13, 100 15, 134 14 C 135 50, 133 80, 134 104 C 100 105, 60 103, 26 104 C 25 70, 27 40, 26 14"/>
+          <circle class="pc pr" style="--d:0" cx="53" cy="23" r="7"/>
+          <circle class="pc pr" style="--d:1" cx="107" cy="41" r="7"/>
+          <circle class="pc pr" style="--d:2" cx="89" cy="59" r="7"/>
+          <circle class="pc pb" style="--d:3" cx="71" cy="77" r="7"/>
+          <circle class="pc pb" style="--d:4" cx="107" cy="77" r="7"/>
+          <circle class="pc pb" style="--d:5" cx="53" cy="95" r="7"/>
+          <g class="pc" style="--d:6"><circle class="pb" cx="125" cy="23" r="7"/><path class="crown" d="M120.5 26 L121 19.5 L123.5 22.5 L125 18.5 L126.5 22.5 L129 19.5 L129.5 26 Z"/></g>
+        </svg>
+        <span class="name">Checkers</span>
+        <span class="desc">Move on a slant and jump to take pieces. Reach the far side to crown a king.</span>
+        <span class="meta"><span>8 × 8 board</span><span>Longer game</span></span>
+        <span class="play">Play Checkers →</span>
+      </a>
+    </li>
+  </ul>
+  <p class="foot">Scores are saved on this device. Sound can be turned off in each game.</p>
 </main>
-<canvas id="fx" aria-hidden="true"></canvas>
-
-<script>
-(() => {
-  const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-  const LEVEL_NOTES = {
-    easy: 'Easy: the computer often misses its chance to win.',
-    medium: 'Medium: the computer wins when it can and usually blocks you.',
-    hard: 'Hard: the computer never loses. Can you get a draw?'
-  };
-  const STORE = 'ox-game-v1';
-  const $ = id => document.getElementById(id);
-  const mainEl = document.querySelector('main'), boardEl = $('board'), cellsEl = $('cells'), statusEl = $('status'), winEl = $('win');
-  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  let S;
-  const blankScore = () => ({ X: 0, O: 0, D: 0 });
-  const scoreKey = () => S.mode === 'cpu' ? S.level : '2p';   // each opponent keeps its own score
-  const score = () => S.scores[scoreKey()];
-
-  // Restart a one-shot CSS animation by taking its class off and putting it back.
-  const ONE_SHOT = ['bump', 'drop', 'nope', 'nudge', 'shrug', 'swap'];
-  function replay(el, cls) {
-    if (!el) return;
-    el.classList.remove(...ONE_SHOT);
-    void el.offsetWidth;
-    el.classList.add(cls);
-  }
-
-  // Build the nine buttons once and update them in place, so keyboard focus survives each move.
-  const cellBtns = Array.from({ length: 9 }, (_, i) => {
-    const btn = document.createElement('button');
-    btn.className = 'cell';
-    btn.type = 'button';
-    btn.setAttribute('role', 'gridcell');
-    btn.style.setProperty('--i', i);
-    btn.addEventListener('click', () => tap(i));
-    cellsEl.appendChild(btn);
-    return btn;
-  });
-
-  function winner(b) {
-    for (const l of LINES) if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[0]] === b[l[2]]) return { p: b[l[0]], line: l };
-    return b.every(Boolean) ? { p: null } : null;
-  }
-
-  const rand = a => a[Math.floor(Math.random() * a.length)];
-  // The square that completes a line for player p, or -1.
-  function findWin(b, p) {
-    for (const l of LINES) {
-      const v = l.map(i => b[i]);
-      if (v.filter(x => x === p).length === 2 && v.includes(null)) return l[v.indexOf(null)];
-    }
-    return -1;
-  }
-
-  // Easy: mostly random. Medium: wins and blocks, but can be tricked. Hard: perfect play.
-  function cpuMove(b, level) {
-    const free = b.map((v, i) => v ? -1 : i).filter(i => i >= 0);
-    const win = findWin(b, 'O'), block = findWin(b, 'X');
-    if (level === 'easy') return win >= 0 && Math.random() < 0.5 ? win : rand(free);
-    if (level === 'medium') {
-      if (win >= 0) return win;
-      if (block >= 0 && Math.random() < 0.85) return block;
-      if (!b[4] && Math.random() < 0.6) return 4;
-      return rand(free);
-    }
-    let best = -Infinity, moves = [];
-    for (const i of free) {
-      b[i] = 'O'; const s = mm(b, false, 0); b[i] = null;
-      if (s > best) { best = s; moves = [i]; } else if (s === best) moves.push(i);
-    }
-    return rand(moves);
-  }
-  function mm(b, max, d) {
-    const w = winner(b);
-    if (w) return w.p === 'O' ? 10 - d : w.p === 'X' ? d - 10 : 0;
-    let best = max ? -Infinity : Infinity;
-    for (let i = 0; i < 9; i++) if (!b[i]) {
-      b[i] = max ? 'O' : 'X';
-      const s = mm(b, !max, d + 1);
-      b[i] = null;
-      best = max ? Math.max(best, s) : Math.min(best, s);
-    }
-    return best;
-  }
-
-  const markSVG = (p, animate) => {
-    const a = animate ? 'draw' : '', c = animate ? ' class="stamp"' : '';
-    return p === 'X'
-      ? `<svg${c} viewBox="0 0 100 100"><path class="mx ${a}" pathLength="1" d="M12 14 C 40 42, 60 60, 88 88"/><path class="mx ${a} d2" pathLength="1" d="M86 12 C 60 40, 38 62, 14 88"/></svg>`
-      : `<svg${c} viewBox="0 0 100 100"><path class="mo ${a}" pathLength="1" d="M52 10 C 80 10, 92 34, 90 54 C 88 78, 68 92, 48 90 C 24 88, 9 70, 10 48 C 12 26, 30 11, 56 13"/></svg>`;
-  };
-
-  // Sounds: short tones made in the browser, only after the player has tapped something.
-  let ac;
-  function tone(freq, at, dur, vol = 0.12) {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'triangle'; o.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    o.connect(g).connect(ac.destination);
-    o.start(at); o.stop(at + dur + 0.05);
-  }
-  function sweep(from, to, at, dur, vol) {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(from, at);
-    o.frequency.exponentialRampToValueAtTime(to, at + dur);
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(vol, at + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    o.connect(g).connect(ac.destination);
-    o.start(at); o.stop(at + dur + 0.05);
-  }
-  function sfx(kind) {
-    if (!S.sound) return;
-    try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-      if (ac.state === 'suspended') ac.resume();
-      const t = ac.currentTime + 0.01;
-      if (kind === 'X') tone(660, t, 0.1);
-      else if (kind === 'O') tone(440, t, 0.1);
-      else if (kind === 'nope') tone(196, t, 0.14, 0.07);
-      else if (kind === 'erase') sweep(900, 260, t, 0.3, 0.05);
-      else if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, t + 0.15 + i * 0.1, 0.18));
-      else if (kind === 'lose') [392, 330, 262].forEach((f, i) => tone(f, t + 0.15 + i * 0.15, 0.22, 0.1));
-      else if (kind === 'draw') [440, 440].forEach((f, i) => tone(f, t + 0.15 + i * 0.16, 0.12, 0.08));
-    } catch (e) { /* no audio available */ }
-  }
-
-  // A burst of little X's and O's when a player wins.
-  let fxRaf;
-  function confetti() {
-    if (reduceMotion()) return;
-    const cv = $('fx'), ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
-    const W = window.innerWidth, H = window.innerHeight;
-    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cs = getComputedStyle(document.documentElement);
-    const cols = { X: cs.getPropertyValue('--x').trim(), O: cs.getPropertyValue('--o').trim() };
-    const r = boardEl.getBoundingClientRect();
-    const bits = Array.from({ length: 48 }, () => {
-      const m = Math.random() < 0.5 ? 'X' : 'O';
-      return { m, c: cols[m], x: r.left + r.width / 2, y: r.top + r.height / 2,
-        vx: (Math.random() - 0.5) * 12, vy: -4 - Math.random() * 9, a: Math.random() * 6,
-        va: (Math.random() - 0.5) * 0.3, s: 8 + Math.random() * 8 };
-    });
-    const t0 = performance.now(), life = 1800;
-    cancelAnimationFrame(fxRaf);
-    const frame = now => {
-      const el = now - t0;
-      ctx.clearRect(0, 0, W, H);
-      if (el > life) return;
-      ctx.globalAlpha = Math.max(0, 1 - el / life);
-      ctx.lineWidth = 3; ctx.lineCap = 'round';
-      for (const b of bits) {
-        b.vy += 0.35; b.x += b.vx; b.y += b.vy; b.a += b.va;
-        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a); ctx.strokeStyle = b.c; ctx.beginPath();
-        const h = b.s / 2;
-        if (b.m === 'X') { ctx.moveTo(-h, -h); ctx.lineTo(h, h); ctx.moveTo(h, -h); ctx.lineTo(-h, h); }
-        else ctx.arc(0, 0, h, 0, Math.PI * 2);
-        ctx.stroke(); ctx.restore();
-      }
-      fxRaf = requestAnimationFrame(frame);
-    };
-    fxRaf = requestAnimationFrame(frame);
-  }
-
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* storage blocked */ } }
-
-  function renderBoard(lastMove) {
-    const w = winner(S.board);
-    const humanTurn = !w && !(S.mode === 'cpu' && S.turn === 'O');
-    S.board.forEach((v, i) => {
-      const btn = cellBtns[i];
-      const inLine = !!(w && w.line && w.line.includes(i));
-      btn.classList.remove('nope');
-      btn.setAttribute('aria-label', `Row ${Math.floor(i / 3) + 1}, column ${i % 3 + 1}: ${v || 'empty'}`);
-      btn.disabled = !!(w && !w.p);   // a draw restarts by itself
-      btn.setAttribute('aria-disabled', String(!w && (!!v || !humanTurn)));
-      if (!v) btn.innerHTML = '';
-      else if (i === lastMove || !btn.firstChild) btn.innerHTML = markSVG(v, i === lastMove);
-      btn.classList.toggle('dim', !!(w && w.line) && !inLine);
-      btn.classList.toggle('cheer', inLine);
-      if (inLine) btn.style.setProperty('--k', w.line.indexOf(i));
-    });
-    if (humanTurn) cellsEl.dataset.turn = S.turn; else delete cellsEl.dataset.turn;
-
-    winEl.innerHTML = '';
-    if (w && w.line) {
-      const c = i => [50 + (i % 3) * 100, 50 + Math.floor(i / 3) * 100];
-      const [x1, y1] = c(w.line[0]), [x2, y2] = c(w.line[2]);
-      const ext = (a, b) => a + (a - b) * 0.32;
-      winEl.innerHTML = `<line pathLength="1" x1="${ext(x1,x2)}" y1="${ext(y1,y2)}" x2="${ext(x2,x1)}" y2="${ext(y2,y1)}"/>`;
-    }
-  }
-
-  function renderScores() {
-    const w = winner(S.board), cpu = S.mode === 'cpu', sc = score();
-    const name = p => cpu ? (p === 'X' ? 'You' : 'Computer') : `Player ${p}`;
-    $('lbl-x').textContent = name('X');
-    $('lbl-o').textContent = name('O');
-    $('n-x').textContent = sc.X;
-    $('n-o').textContent = sc.O;
-    $('n-d').textContent = sc.D;
-    $('score-x').classList.toggle('turn', !w && S.turn === 'X');
-    $('score-o').classList.toggle('turn', !w && S.turn === 'O');
-  }
-
-  function renderSound() {
-    $('sound').setAttribute('aria-pressed', String(S.sound));
-    $('sound').textContent = S.sound ? 'Sound on' : 'Sound off';
-  }
-  function renderControls() {
-    const cpu = S.mode === 'cpu';
-    $('mode-2p').setAttribute('aria-pressed', String(!cpu));
-    $('mode-cpu').setAttribute('aria-pressed', String(cpu));
-    $('level').hidden = !cpu;
-    for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).setAttribute('aria-pressed', String(S.level === l));
-    $('level-note').textContent = LEVEL_NOTES[S.level];
-    renderSound();
-  }
-
-  // Big mark above the board: who starts, whose turn it is, and who won.
-  // It is only rebuilt when that changes, so each entrance animation plays once.
-  let statusKey = '', round = 0;
-  function renderStatus() {
-    const w = winner(S.board), cpu = S.mode === 'cpu';
-    const kind = w ? (w.p ? 'win' : 'draw') : S.board.every(v => !v) ? 'fresh' : 'turn';
-    const key = [kind, w ? w.p : '', S.turn, S.mode, round].join('|');
-    if (key !== statusKey) {
-      statusKey = key;
-      const big = (p, cls) => `<span class="big ${cls}" aria-hidden="true">${markSVG(p, false)}</span>`;
-      const cpuTurn = cpu && S.turn === 'O';
-      let html;
-      if (kind === 'win') {
-        const cpuWon = cpu && w.p === 'O';
-        html = big(w.p, cpuWon ? 'spin' : 'jump party')
-          + `<mark>${cpu ? (cpuWon ? 'Computer wins!' : 'You win!') : w.p + ' wins!'}</mark><span class="next tap"></span>`;
-      } else if (kind === 'draw') {
-        html = big('X', 'small bonk-l') + big('O', 'small bonk-r')
-          + `<mark>${cpu && S.level === 'hard' ? 'Draw! Well played!' : 'Draw!'}</mark><span class="next"></span>`;
-      } else if (kind === 'fresh') {
-        html = big(S.turn, cpuTurn ? 'pop think' : 'pop bob')
-          + `<span class="say">${cpu ? (cpuTurn ? 'Computer starts!' : 'You start!') : S.turn + ' starts!'}</span>`;
-      } else if (cpuTurn) {
-        html = big('O', 'flip think') + '<span class="say">Thinking<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>';
-      } else {
-        html = big(S.turn, 'flip bob') + `<span class="say">${cpu ? 'Your turn' : S.turn + '’s turn'}</span>`;
-      }
-      statusEl.innerHTML = html;
-    }
-    const next = statusEl.querySelector('.next');
-    if (next) next.textContent = w && w.p ? 'Tap the board to play again' : countdown > 0 ? `Next round in ${countdown}…` : '';
-  }
-
-  function render(lastMove) { renderBoard(lastMove); renderScores(); renderStatus(); renderControls(); }
-
-  let autoTimer, cpuTimer, countdown = 0, endedAt = 0, erasing = false;
-  function scheduleNext() {
-    clearInterval(autoTimer);
-    countdown = 3;
-    renderStatus();
-    autoTimer = setInterval(() => {
-      countdown--;
-      if (countdown <= 0) newRound();
-      else renderStatus();
-    }, 1000);
-  }
-
-  // A tap from the player. The computer's moves go straight to play().
-  function tap(i) {
-    if (erasing) return;
-    const w = winner(S.board);
-    if (w) {   // after a win, a tap on the board starts the next round
-      if (w.p && Date.now() - endedAt > 800) newRound();   // ignore a quick double tap so the win can be seen
-      return;
-    }
-    if (S.mode === 'cpu' && S.turn === 'O') { replay(statusEl.querySelector('.big'), 'nudge'); sfx('nope'); return; }
-    if (S.board[i]) { replay(cellBtns[i], 'nope'); sfx('nope'); return; }
-    play(i);
-  }
-
-  function play(i) {
-    if (S.board[i] || winner(S.board)) return;
-    S.board[i] = S.turn;
-    sfx(S.turn);
-    const w = winner(S.board);
-    if (w) {
-      score()[w.p || 'D']++;
-      S.nextStarter = w.p ? (w.p === 'X' ? 'O' : 'X') : (S.starter === 'X' ? 'O' : 'X');
-    } else S.turn = S.turn === 'X' ? 'O' : 'X';
-    render(i);
-    if (w) {
-      endedAt = Date.now();
-      replay($(w.p === 'X' ? 'n-x' : w.p === 'O' ? 'n-o' : 'n-d'), 'bump');
-      if (!w.p) {
-        if (S.mode === 'cpu' && S.level === 'hard') { sfx('win'); confetti(); }   // a draw against Hard counts as a win
-        else { sfx('draw'); replay(boardEl, 'shrug'); }
-        scheduleNext();
-      } else if (S.mode === 'cpu' && w.p === 'O') sfx('lose');
-      else { sfx('win'); confetti(); }
-    }
-    save();
-    maybeCpu();
-  }
-
-  function maybeCpu() {
-    clearTimeout(cpuTimer);
-    if (!erasing && S.mode === 'cpu' && S.turn === 'O' && !winner(S.board)) {
-      cpuTimer = setTimeout(() => play(cpuMove(S.board.slice(), S.level)), 550);
-    }
-  }
-
-  // Rub out the old marks, then start a fresh board.
-  function newRound() {
-    clearInterval(autoTimer);
-    clearTimeout(cpuTimer);
-    countdown = 0;
-    if (erasing) return;   // already clearing; the fresh board picks up the latest settings
-    if (S.board.some(Boolean) && !reduceMotion()) {
-      erasing = true;
-      mainEl.classList.add('erasing');
-      sfx('erase');
-      setTimeout(() => { erasing = false; mainEl.classList.remove('erasing'); resetBoard(); }, 460);
-    } else resetBoard();
-  }
-  function resetBoard() {
-    round++;
-    S.starter = S.nextStarter || 'X';
-    S.turn = S.starter;
-    S.board = Array(9).fill(null);
-    render();
-    save();
-    maybeCpu();
-  }
-
-  const dropScores = () => { for (const id of ['n-x', 'n-o', 'n-d']) replay($(id), 'drop'); };
-  function setMode(m) {
-    if (S.mode === m) return;
-    S.mode = m;
-    S.nextStarter = 'X';
-    renderScores(); renderControls(); dropScores();
-    newRound();
-  }
-  function setLevel(l) {
-    if (S.level === l) return;
-    S.level = l;
-    S.nextStarter = 'X';
-    renderScores(); renderControls(); dropScores();
-    replay($('level-note'), 'swap');
-    newRound();
-  }
-
-  $('reset').addEventListener('click', () => {
-    S.scores[scoreKey()] = blankScore();
-    S.nextStarter = 'X';
-    renderScores(); dropScores();
-    save();
-    newRound();
-  });
-  $('mode-2p').addEventListener('click', () => setMode('2p'));
-  $('mode-cpu').addEventListener('click', () => setMode('cpu'));
-  for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => setLevel(l));
-  $('sound').addEventListener('click', () => { S.sound = !S.sound; renderSound(); save(); sfx('X'); });
-
-  // Build a clean state from saved data, filling in anything missing or from an older version.
-  function normalize(d) {
-    const s = {
-      board: Array(9).fill(null), turn: 'X', starter: 'X', nextStarter: 'X', mode: '2p', level: 'medium', sound: true,
-      scores: { '2p': blankScore(), easy: blankScore(), medium: blankScore(), hard: blankScore() }
-    };
-    if (!d || typeof d !== 'object') return s;
-    const P = v => v === 'X' || v === 'O' ? v : null;
-    if (Array.isArray(d.board) && d.board.length === 9) s.board = d.board.map(P);
-    for (const k of ['turn', 'starter', 'nextStarter']) if (P(d[k])) s[k] = d[k];
-    if (d.mode === 'cpu') s.mode = 'cpu';
-    if (LEVEL_NOTES[d.level]) s.level = d.level;
-    if (typeof d.sound === 'boolean') s.sound = d.sound;
-    for (const k of Object.keys(s.scores)) {
-      const v = d.scores && d.scores[k];
-      if (v) s.scores[k] = { X: +v.X || 0, O: +v.O || 0, D: +v.D || 0 };
-    }
-    if (d.score && !d.scores) s.scores[s.mode === 'cpu' ? s.level : '2p'] = { X: +d.score.X || 0, O: +d.score.O || 0, D: +d.score.D || 0 };
-    return s;
-  }
-  function loadSaved() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
-
-  function start(data) {
-    S = normalize(data && data.board ? data : loadSaved());
-    render();
-    const w0 = winner(S.board);
-    if (w0 && !w0.p) scheduleNext();
-    maybeCpu();
-  }
-  window.claude?.hot?.snapshot?.(() => S);
-  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-})();
-</script>

@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Four in a Row</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Board: 7 columns by 6 rows, drawn in pen. Discs drop from above the board and bounce into place. */
+.c4 { position: relative; width: 100%; aspect-ratio: 7 / 6; max-width: 100%; margin-top: 10px; }
+.c4 svg.frame, .c4 svg.win { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.c4 svg.frame path { stroke: var(--line); stroke-width: 3; fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .45s ease-out forwards; animation-delay: calc(.1s + var(--n, 0) * .07s); }
+.c4 svg.frame path.base { stroke-width: 5; }
+.c4.shrug { animation: shrug .7s ease-in-out; }
+.cols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.col { appearance: none; background: transparent; border: 0; margin: 0; padding: 0; position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: repeat(6, minmax(0, 1fr)); cursor: pointer; border-radius: 10px; }
+.col:disabled, .col[aria-disabled="true"] { cursor: default; }
+.col:focus-visible { outline: 3px dashed var(--muted); outline-offset: -4px; }
+.col.nope { animation: nope .4s ease-in-out; }
+.slot { position: relative; min-height: 0; }
+.slot::before { content: ""; position: absolute; inset: 16%; border: 2px dashed var(--grid); border-radius: 50%; }
+.slot svg { position: absolute; inset: 8%; width: 84%; height: 84%; z-index: 1; }
+.slot svg.fall { animation: fall var(--dur, .5s) both; }
+.slot.dim svg { opacity: .35; transition: opacity .3s; }
+.slot.cheer { z-index: 2; animation: cheer .6s var(--spring) both; animation-delay: calc(.75s + var(--k, 0) * .1s); }
+.c4 svg.win line { stroke: var(--ink); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .45s ease-out .55s forwards; }
+main.erasing .slot svg { animation: fallout .45s ease-in forwards; animation-delay: calc(var(--c, 0) * 25ms + (5 - var(--r, 0)) * 15ms); }
+main.erasing svg.win { opacity: 0; transition: opacity .2s; }
+@media (hover: hover) {
+  .cols:not([data-turn]) .col:not(:disabled):not([aria-disabled="true"]):hover,
+  .cols[data-turn] .col:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--hl) 28%, transparent); }
+  /* A faint disc above the column shows where yours will drop */
+  .cols[data-turn] .col:not([aria-disabled="true"]):hover::before {
+    content: ""; position: absolute; left: 8%; width: 84%; aspect-ratio: 1; top: calc(-100% / 6 - 4px);
+    border-radius: 50%; background: var(--ghost-c); opacity: .3; animation: ghost .2s ease-out;
+  }
+}
+.cols[data-turn="b"] { --ghost-c: var(--x); }
+.cols[data-turn="r"] { --ghost-c: var(--o); }
+@keyframes fall {
+  0% { transform: translateY(calc(var(--fall, 1) * -119%)); animation-timing-function: cubic-bezier(.55, 0, 1, .45); }
+  72% { transform: translateY(0); animation-timing-function: ease-out; }
+  86% { transform: translateY(-9%); animation-timing-function: ease-in; }
+  100% { transform: translateY(0); }
+}
+@keyframes fallout { to { transform: translateY(650%); opacity: 0; } }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Four</span> <span>in a</span> <span>Row</span></h1>
+  </div>
+
+  <div class="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sd"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="c4" id="board">
+    <svg class="frame" viewBox="0 0 700 600" aria-hidden="true">
+      <path pathLength="1" style="--n:0" d="M4 4 C 2 200, 6 420, 4 598"></path>
+      <path pathLength="1" style="--n:1" d="M100 8 C 98 200, 102 400, 100 596"></path>
+      <path pathLength="1" style="--n:2" d="M200 6 C 202 210, 198 390, 201 597"></path>
+      <path pathLength="1" style="--n:3" d="M300 8 C 298 190, 302 410, 299 596"></path>
+      <path pathLength="1" style="--n:4" d="M400 6 C 402 200, 398 400, 401 597"></path>
+      <path pathLength="1" style="--n:5" d="M500 8 C 498 210, 502 390, 500 596"></path>
+      <path pathLength="1" style="--n:6" d="M600 6 C 602 200, 598 420, 601 597"></path>
+      <path pathLength="1" style="--n:7" d="M696 4 C 698 210, 694 400, 696 598"></path>
+      <path class="base" pathLength="1" style="--n:8" d="M-12 600 C 200 603, 500 597, 712 601"></path>
+    </svg>
+    <div class="cols" id="cols" role="group" aria-label="Board columns"></div>
+    <svg class="win" id="win" viewBox="0 0 700 600" aria-hidden="true"></svg>
+  </div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level" hidden>
+      <div class="seg" role="group" aria-label="Computer level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Tap a column to drop a disc. Four in a line across, up and down, or on a slant wins. After a win, tap the board to play again. After a draw, a new round starts by itself. The loser goes first.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const W = 7, H = 6, ORDER = [3, 2, 4, 1, 5, 0, 6];
+  const STORE = 'four-game-v1';
+  const NOTES = {
+    easy: 'Easy: the computer often misses its chance to win.',
+    medium: 'Medium: the computer wins when it can and usually blocks you.',
+    hard: 'Hard: the computer thinks several moves ahead.'
+  };
+  const NAME = { b: 'Blue', r: 'Red' };
+  const other = p => p === 'b' ? 'r' : 'b';
+  const mainEl = document.querySelector('main'), boardEl = $('board'), colsEl = $('cols'), statusEl = $('status'), winEl = $('win');
+
+  let S;
+  const blankScore = () => ({ b: 0, r: 0, D: 0 });
+  const scoreKey = () => S.mode === 'cpu' ? S.level : '2p';
+  const score = () => S.scores[scoreKey()];
+  const cpuTurn = () => S.mode === 'cpu' && S.turn === 'r';
+
+  // Every run of four squares on the board.
+  const WINDOWS = [];
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      const er = r + 3 * dr, ec = c + 3 * dc;
+      if (er < 0 || er >= H || ec < 0 || ec >= W) continue;
+      WINDOWS.push([0, 1, 2, 3].map(k => (r + k * dr) * W + c + k * dc));
+    }
+  }
+
+  // Seven column buttons, each holding six slots (top to bottom).
+  const slots = [];
+  const colBtns = Array.from({ length: W }, (_, c) => {
+    const btn = document.createElement('button');
+    btn.className = 'col'; btn.type = 'button';
+    for (let r = 0; r < H; r++) {
+      const s = document.createElement('span');
+      s.className = 'slot';
+      s.style.setProperty('--r', r); s.style.setProperty('--c', c);
+      slots[r * W + c] = s;
+      btn.appendChild(s);
+    }
+    btn.addEventListener('click', () => tap(c));
+    colsEl.appendChild(btn);
+    return btn;
+  });
+
+  function lowRow(b, c) { for (let r = H - 1; r >= 0; r--) if (!b[r * W + c]) return r; return -1; }
+  function winsAt(b, i) {
+    const p = b[i], r = Math.floor(i / W), c = i % W;
+    for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+      let n = 1;
+      for (const s of [1, -1]) for (let k = 1; k < 4; k++) {
+        const rr = r + s * dr * k, cc = c + s * dc * k;
+        if (rr < 0 || rr >= H || cc < 0 || cc >= W || b[rr * W + cc] !== p) break;
+        n++;
+      }
+      if (n >= 4) return true;
+    }
+    return false;
+  }
+  function result(b) {
+    for (const w of WINDOWS) { const p = b[w[0]]; if (p && p === b[w[1]] && p === b[w[2]] && p === b[w[3]]) return { p, cells: w }; }
+    return b.every(Boolean) ? { p: null } : null;
+  }
+
+  // ---- Computer player ----
+  function evalBoard(b, me) {
+    const opp = other(me);
+    let s = 0;
+    for (let r = 0; r < H; r++) { if (b[r * W + 3] === me) s += 3; else if (b[r * W + 3] === opp) s -= 3; }
+    for (const w of WINDOWS) {
+      let m = 0, o = 0;
+      for (const i of w) { if (b[i] === me) m++; else if (b[i] === opp) o++; }
+      if (m && o) continue;
+      if (m === 3) s += 5; else if (m === 2) s += 2;
+      if (o === 3) s -= 4; else if (o === 2) s -= 1;
+    }
+    return s;
+  }
+  function negamax(b, depth, alpha, beta, me) {
+    let best = -Infinity, any = false;
+    for (const c of ORDER) {
+      const r = lowRow(b, c); if (r < 0) continue;
+      any = true;
+      const i = r * W + c; b[i] = me;
+      const s = winsAt(b, i) ? 100000 + depth : depth <= 1 ? evalBoard(b, me) : -negamax(b, depth - 1, -beta, -alpha, other(me));
+      b[i] = null;
+      if (s > best) best = s;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    return any ? best : 0;
+  }
+  function cpuMove(board, level) {
+    const b = board.slice(), legal = ORDER.filter(c => lowRow(b, c) >= 0);
+    const winning = p => legal.find(c => { const i = lowRow(b, c) * W + c; b[i] = p; const w = winsAt(b, i); b[i] = null; return w; });
+    const mine = winning('r'), theirs = winning('b');
+    if (level === 'easy') {
+      if (mine !== undefined && Math.random() < 0.5) return mine;
+      if (theirs !== undefined && Math.random() < 0.3) return theirs;
+      return K.rand(legal);
+    }
+    if (mine !== undefined) return mine;
+    if (level === 'medium') {
+      if (theirs !== undefined && Math.random() < 0.9) return theirs;
+      // Avoid a move that lets the other player win right on top of it.
+      const safe = legal.filter(c => {
+        const r = lowRow(b, c); if (r === 0) return true;
+        const i = r * W + c, above = (r - 1) * W + c;
+        b[i] = 'r'; b[above] = 'b'; const bad = winsAt(b, above); b[above] = null; b[i] = null;
+        return !bad;
+      });
+      const pool = safe.length ? safe : legal, weight = [1, 2, 3, 4, 3, 2, 1];
+      let t = Math.random() * pool.reduce((a, c) => a + weight[c], 0);
+      for (const c of pool) { t -= weight[c]; if (t <= 0) return c; }
+      return pool[0];
+    }
+    let best = -Infinity, picks = [];
+    for (const c of legal) {
+      const i = lowRow(b, c) * W + c; b[i] = 'r';
+      const s = -negamax(b, 6, -Infinity, Infinity, 'b');
+      b[i] = null;
+      if (s > best) { best = s; picks = [c]; } else if (s === best) picks.push(c);
+    }
+    return K.rand(picks);
+  }
+
+  // ---- Drawing ----
+  function renderBoard(last) {
+    const w = result(S.board), human = !w && !cpuTurn();
+    colBtns.forEach((btn, c) => {
+      const full = lowRow(S.board, c) < 0;
+      btn.disabled = !!(w && !w.p);   // a draw restarts by itself
+      btn.setAttribute('aria-disabled', String(!w && (!human || full)));
+      btn.setAttribute('aria-label', `Column ${c + 1}${full ? ', full' : ''}`);
+      btn.classList.remove('nope');
+    });
+    S.board.forEach((v, i) => {
+      const s = slots[i];
+      if (!v) s.innerHTML = '';
+      else if (i === last) {
+        const fallRows = Math.floor(i / W) + 1, dur = (0.22 + 0.07 * fallRows).toFixed(2);
+        s.innerHTML = K.disc(v, false, 'fall', `--fall:${fallRows};--dur:${dur}s`);
+      } else if (!s.firstChild || s.firstChild.dataset.p !== v) s.innerHTML = K.disc(v);
+      const inLine = !!(w && w.cells && w.cells.includes(i));
+      s.classList.toggle('dim', !!(w && w.cells) && !inLine && !!v);
+      s.classList.toggle('cheer', inLine);
+      if (inLine) s.style.setProperty('--k', w.cells.indexOf(i));
+    });
+    if (human) colsEl.dataset.turn = S.turn; else delete colsEl.dataset.turn;
+    winEl.innerHTML = '';
+    if (w && w.cells) {
+      const pt = i => [50 + (i % W) * 100, 50 + Math.floor(i / W) * 100];
+      const [x1, y1] = pt(w.cells[0]), [x2, y2] = pt(w.cells[3]);
+      const ext = (a, b) => a + (a - b) * 0.15;
+      winEl.innerHTML = `<line pathLength="1" x1="${ext(x1, x2)}" y1="${ext(y1, y2)}" x2="${ext(x2, x1)}" y2="${ext(y2, y1)}"/>`;
+    }
+  }
+
+  function renderScores() {
+    const w = result(S.board), cpu = S.mode === 'cpu', sc = score();
+    $('lbl-b').textContent = cpu ? 'You' : 'Blue';
+    $('lbl-r').textContent = cpu ? 'Computer' : 'Red';
+    $('n-b').textContent = sc.b; $('n-r').textContent = sc.r; $('n-d').textContent = sc.D;
+    $('score-b').classList.toggle('turn', !w && S.turn === 'b');
+    $('score-r').classList.toggle('turn', !w && S.turn === 'r');
+  }
+
+  function renderControls() {
+    const cpu = S.mode === 'cpu';
+    $('mode-2p').setAttribute('aria-pressed', String(!cpu));
+    $('mode-cpu').setAttribute('aria-pressed', String(cpu));
+    $('level').hidden = !cpu;
+    for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).setAttribute('aria-pressed', String(S.level === l));
+    $('level-note').textContent = NOTES[S.level];
+  }
+
+  let statusKey = '', round = 0;
+  function renderStatus() {
+    const w = result(S.board), cpu = S.mode === 'cpu';
+    const kind = w ? (w.p ? 'win' : 'draw') : S.board.every(v => !v) ? 'fresh' : 'turn';
+    const key = [kind, w ? w.p : '', S.turn, S.mode, round].join('|');
+    if (key !== statusKey) {
+      statusKey = key;
+      const big = (p, cls) => `<span class="big ${cls}">${K.disc(p)}</span>`;
+      const ct = cpuTurn();
+      let html;
+      if (kind === 'win') {
+        const cpuWon = cpu && w.p === 'r';
+        html = big(w.p, cpuWon ? 'spin' : 'jump party') + `<mark>${cpu ? (cpuWon ? 'Computer wins!' : 'You win!') : NAME[w.p] + ' wins!'}</mark>`;
+      } else if (kind === 'draw') {
+        html = big('b', 'small bonk-l') + big('r', 'small bonk-r') + `<mark>${cpu && S.level === 'hard' ? 'Draw! Well played!' : 'Draw!'}</mark>`;
+      } else if (kind === 'fresh') {
+        html = big(S.turn, ct ? 'pop think' : 'pop bob') + `<span class="say">${cpu ? (ct ? 'Computer starts!' : 'You start!') : NAME[S.turn] + ' starts!'}</span>`;
+      } else if (ct) {
+        html = big('r', 'flip think') + '<span class="say">Thinking<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>';
+      } else {
+        html = big(S.turn, 'flip bob') + `<span class="say">${cpu ? 'Your turn' : NAME[S.turn] + '’s turn'}</span>`;
+      }
+      statusEl.innerHTML = html + `<span class="next${kind === 'win' ? ' tap' : ''}"></span>`;
+    }
+    statusEl.querySelector('.next').textContent = w && w.p ? 'Tap the board to play again' : w && countdown > 0 ? `Next round in ${countdown}…` : '';
+  }
+
+  function render(last) { renderBoard(last); renderScores(); renderStatus(); renderControls(); }
+  const save = () => K.store.save(STORE, S);
+
+  // ---- Play ----
+  let autoTimer, cpuTimer, countdown = 0, endedAt = 0, erasing = false;
+  function scheduleNext() {
+    clearInterval(autoTimer);
+    countdown = 3; renderStatus();
+    autoTimer = setInterval(() => { countdown--; if (countdown <= 0) newRound(); else renderStatus(); }, 1000);
+  }
+
+  function tap(c) {
+    if (erasing) return;
+    const w = result(S.board);
+    if (w) { if (w.p && Date.now() - endedAt > 800) newRound(); return; }
+    if (cpuTurn()) { K.replay(statusEl.querySelector('.big'), 'nudge'); K.sfx('nope'); return; }
+    if (lowRow(S.board, c) < 0) { K.replay(colBtns[c], 'nope'); K.sfx('nope'); return; }
+    play(c);
+  }
+
+  function play(c) {
+    const r = lowRow(S.board, c);
+    if (r < 0 || result(S.board)) return;
+    const i = r * W + c, landMs = (0.22 + 0.07 * (r + 1)) * 720;
+    S.board[i] = S.turn;
+    K.sfx('drop', landMs / 1000);
+    const w = result(S.board);
+    if (w) {
+      score()[w.p || 'D']++;
+      S.nextStarter = w.p ? other(w.p) : other(S.starter);
+    } else S.turn = other(S.turn);
+    render(i);
+    if (w) {
+      endedAt = Date.now();
+      K.replay($(w.p ? 'n-' + w.p : 'n-d'), 'bump');
+      setTimeout(() => {
+        if (!w.p) {
+          if (S.mode === 'cpu' && S.level === 'hard') { K.sfx('win'); K.confetti(boardEl); }
+          else { K.sfx('draw'); K.replay(boardEl, 'shrug'); }
+        } else if (S.mode === 'cpu' && w.p === 'r') K.sfx('lose');
+        else { K.sfx('win'); K.confetti(boardEl); }
+      }, landMs);
+      if (!w.p) scheduleNext();
+    }
+    save();
+    maybeCpu(landMs);
+  }
+
+  function maybeCpu(wait = 0) {
+    clearTimeout(cpuTimer);
+    if (!erasing && cpuTurn() && !result(S.board)) {
+      cpuTimer = setTimeout(() => play(cpuMove(S.board, S.level)), 450 + wait);
+    }
+  }
+
+  // Let the discs fall out of the board, then start fresh.
+  function newRound() {
+    clearInterval(autoTimer); clearTimeout(cpuTimer);
+    countdown = 0;
+    if (erasing) return;
+    if (S.board.some(Boolean) && !K.reduceMotion()) {
+      erasing = true;
+      mainEl.classList.add('erasing');
+      K.sfx('erase');
+      setTimeout(() => { erasing = false; mainEl.classList.remove('erasing'); resetBoard(); }, 700);
+    } else resetBoard();
+  }
+  function resetBoard() {
+    round++;
+    S.starter = S.nextStarter || 'b';
+    S.turn = S.starter;
+    S.board = Array(W * H).fill(null);
+    render(); save(); maybeCpu();
+  }
+
+  const dropScores = () => { for (const id of ['n-b', 'n-r', 'n-d']) K.replay($(id), 'drop'); };
+  function setMode(m) {
+    if (S.mode === m) return;
+    S.mode = m; S.nextStarter = 'b';
+    renderScores(); renderControls(); dropScores();
+    newRound();
+  }
+  function setLevel(l) {
+    if (S.level === l) return;
+    S.level = l; S.nextStarter = 'b';
+    renderScores(); renderControls(); dropScores();
+    K.replay($('level-note'), 'swap');
+    newRound();
+  }
+
+  $('reset').addEventListener('click', () => {
+    S.scores[scoreKey()] = blankScore(); S.nextStarter = 'b';
+    renderScores(); dropScores(); save();
+    newRound();
+  });
+  $('mode-2p').addEventListener('click', () => setMode('2p'));
+  $('mode-cpu').addEventListener('click', () => setMode('cpu'));
+  for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => setLevel(l));
+  K.bindSound($('sound'));
+
+  function normalize(d) {
+    const s = {
+      board: Array(W * H).fill(null), turn: 'b', starter: 'b', nextStarter: 'b', mode: '2p', level: 'medium',
+      scores: { '2p': blankScore(), easy: blankScore(), medium: blankScore(), hard: blankScore() }
+    };
+    if (!d || typeof d !== 'object') return s;
+    const P = v => v === 'b' || v === 'r' ? v : null;
+    if (Array.isArray(d.board) && d.board.length === W * H) s.board = d.board.map(P);
+    for (const k of ['turn', 'starter', 'nextStarter']) if (P(d[k])) s[k] = d[k];
+    if (d.mode === 'cpu') s.mode = 'cpu';
+    if (NOTES[d.level]) s.level = d.level;
+    for (const k of Object.keys(s.scores)) {
+      const v = d.scores && d.scores[k];
+      if (v) s.scores[k] = { b: +v.b || 0, r: +v.r || 0, D: +v.D || 0 };
+    }
+    return s;
+  }
+
+  function start(data) {
+    S = normalize(data && data.board ? data : K.store.load(STORE));
+    render();
+    const w0 = result(S.board);
+    if (w0 && !w0.p) scheduleNext();
+    maybeCpu();
+  }
+  window.claude?.hot?.snapshot?.(() => S);
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+
+})();
+</script>
