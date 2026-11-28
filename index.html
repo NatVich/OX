@@ -49,6 +49,21 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
 .preview .q { font-family: var(--font-hand); font-size: 22px; fill: color-mix(in srgb, var(--line) 45%, transparent); text-anchor: middle; }
 .preview .gold { fill: var(--gold); stroke: var(--line); stroke-width: 1.2; stroke-linejoin: round; }
 .preview .red { fill: var(--o); stroke: var(--line); stroke-width: 1.2; stroke-linejoin: round; }
+.preview .sea { fill: color-mix(in srgb, var(--x) 12%, transparent); stroke: var(--line); stroke-width: 2; }
+.preview .gridl { fill: none; stroke: color-mix(in srgb, var(--x) 35%, transparent); stroke-width: 1; }
+.preview .hull { fill: color-mix(in srgb, var(--line) 20%, transparent); stroke: var(--line); stroke-width: 2; }
+.preview .hitx { fill: none; stroke: var(--o); stroke-width: 3.5; stroke-linecap: round; }
+.preview .splash { fill: color-mix(in srgb, var(--x) 60%, transparent); }
+.preview .snow { fill: var(--snow); stroke: var(--line); stroke-width: 2; }
+.preview .coal { fill: var(--line); }
+.preview .carrot { fill: var(--carrot); stroke: var(--line); stroke-width: 1; }
+.preview .scarf { fill: var(--o); stroke: var(--line); stroke-width: 1; }
+.preview .slotl { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-linecap: round; }
+.preview .letter { font-family: var(--font-hand); font-size: 22px; fill: var(--ink); text-anchor: middle; }
+.preview .sq-t { fill: color-mix(in srgb, var(--hl) 35%, transparent); }
+.preview .rail { fill: none; stroke: var(--gold-edge); stroke-width: 3.5; stroke-linecap: round; }
+.preview .snakeb { fill: none; stroke: var(--leaf); stroke-width: 8; stroke-linecap: round; }
+.preview .snakeh { fill: var(--leaf); }
 /* On phones each card lies flat: picture on the left, words on the right */
 @media (max-width: 620px) {
   .games { grid-template-columns: 1fr; gap: 30px; }
@@ -64,7 +79,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
 
 <main class="home">
   <h1><span>Paper</span> <span>Games</span></h1>
-  <p class="lede">Six classic games drawn on graph paper. Play with a friend on one screen, or against the computer on Easy, Medium or Hard.</p>
+  <p class="lede">Nine classic games drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.</p>
 
   <ul class="games">
     <li>
@@ -185,6 +200,61 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
         <span class="desc">Turn over two cards at a time and remember where the pictures are. Find the most pairs.</span>
         <span class="meta"><span>16 cards</span><span>Great for little ones</span></span>
         <span class="play">Play Memory →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="sea-battle.html" style="--n:6; --tilt:-.8deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <rect class="sea" x="30" y="10" width="100" height="100" rx="3"/>
+          <path class="gridl" d="M50 10 V110 M70 10 V110 M90 10 V110 M110 10 V110 M30 30 H130 M30 50 H130 M30 70 H130 M30 90 H130"/>
+          <rect class="pc hull" style="--d:0" x="33" y="33" width="54" height="14" rx="7"/>
+          <rect class="pc hull" style="--d:1" x="113" y="53" width="14" height="34" rx="7"/>
+          <path class="ln hitx" pathLength="1" style="--d:3" d="M34 34 L46 46 M46 34 L34 46"/>
+          <path class="ln hitx" pathLength="1" style="--d:4" d="M54 34 L66 46 M66 34 L54 46"/>
+          <circle class="pc splash" style="--d:2" cx="100" cy="20" r="4"/>
+          <circle class="pc splash" style="--d:5" cx="60" cy="80" r="4"/>
+          <circle class="pc splash" style="--d:6" cx="40" cy="100" r="4"/>
+        </svg>
+        <span class="name">Sea Battle</span>
+        <span class="desc">Hunt for the hidden ships and sink the whole fleet before your ships are found.</span>
+        <span class="meta"><span>8 × 8 sea</span><span>Hunt and guess</span></span>
+        <span class="play">Play Sea Battle →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="snowman.html" style="--n:7; --tilt:1deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <g class="pc" style="--d:0"><circle class="snow" cx="48" cy="84" r="22"/><circle class="coal" cx="48" cy="76" r="2"/><circle class="coal" cx="48" cy="86" r="2"/></g>
+          <g class="pc" style="--d:1"><circle class="snow" cx="48" cy="48" r="15"/><circle class="coal" cx="43" cy="45" r="1.8"/><circle class="coal" cx="53" cy="45" r="1.8"/><path class="carrot" d="M48 49 L62 52 L48 54 Z"/></g>
+          <g class="pc" style="--d:2"><path class="scarf" d="M35 60 C 44 65, 52 65, 61 60 L61 66 C 52 70, 44 70, 35 66 Z"/><path class="coal" d="M38 34 L58 34 L57 32 L55 18 L41 18 L39 32 Z"/></g>
+          <path class="ln slotl" pathLength="1" style="--d:3" d="M80 96 L96 96 M102 96 L118 96 M124 96 L140 96"/>
+          <text class="letter pc" style="--d:5" x="110" y="91">N</text>
+          <text class="letter pc" style="--d:6" x="132" y="91">O</text>
+        </svg>
+        <span class="name">Snowman</span>
+        <span class="desc">Guess the secret word one letter at a time before the snowman melts.</span>
+        <span class="meta"><span>Word game</span><span>Good for spelling</span></span>
+        <span class="play">Play Snowman →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="snakes-and-ladders.html" style="--n:8; --tilt:-1.2deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <rect class="sq-t" x="30" y="10" width="20" height="20"/><rect class="sq-t" x="70" y="10" width="20" height="20"/><rect class="sq-t" x="110" y="10" width="20" height="20"/>
+          <rect class="sq-t" x="50" y="30" width="20" height="20"/><rect class="sq-t" x="90" y="30" width="20" height="20"/>
+          <rect class="sq-t" x="30" y="50" width="20" height="20"/><rect class="sq-t" x="70" y="50" width="20" height="20"/><rect class="sq-t" x="110" y="50" width="20" height="20"/>
+          <rect class="sq-t" x="50" y="70" width="20" height="20"/><rect class="sq-t" x="90" y="70" width="20" height="20"/>
+          <rect class="sq-t" x="30" y="90" width="20" height="20"/><rect class="sq-t" x="70" y="90" width="20" height="20"/><rect class="sq-t" x="110" y="90" width="20" height="20"/>
+          <path class="ln" pathLength="1" style="--d:0" d="M30 10 H130 V110 H30 Z"/>
+          <path class="ln rail" pathLength="1" style="--d:1" d="M46 102 L78 26 M58 106 L90 30"/>
+          <path class="ln rail" pathLength="1" style="--d:2" d="M51 92 L63 96 M56 80 L68 84 M61 68 L73 72 M66 56 L78 60 M71 44 L83 48"/>
+          <path class="ln snakeb" pathLength="1" style="--d:3" d="M118 22 Q 132 40 114 52 Q 96 64 112 78 Q 128 92 104 102"/>
+          <circle class="pc snakeh" style="--d:6" cx="118" cy="21" r="6"/>
+        </svg>
+        <span class="name">Snakes and Ladders</span>
+        <span class="desc">Roll the dice and race to square 100. Climb the ladders and watch out for snakes!</span>
+        <span class="meta"><span>10 × 10 board</span><span>All luck</span></span>
+        <span class="play">Play Snakes and Ladders →</span>
       </a>
     </li>
   </ul>

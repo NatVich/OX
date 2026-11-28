@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sea Battle</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Two seas drawn as graph-paper grids. Tap the big one to fire: misses splash, hits explode. */
+.sea { display: flex; flex-direction: column; gap: 10px; }
+.boardlabel { margin: 0; font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: center; }
+.ocean {
+  position: relative; width: 100%; aspect-ratio: 1; max-width: 100%; box-sizing: border-box;
+  border: 2.5px solid var(--line); border-radius: 6px;
+  background-color: color-mix(in srgb, var(--x) 8%, var(--paper));
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--x) 24%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--x) 24%, transparent) 1px, transparent 1px);
+  background-size: 12.5% 12.5%;
+}
+.ocean.small { width: 62%; margin: 0 auto; }
+.ocean.swapin { animation: swapin .45s var(--spring); }
+.ocean.quake { animation: quake .4s ease-in-out; }
+.hulls { position: absolute; inset: 0; pointer-events: none; }
+.hull { position: absolute; box-sizing: border-box; border-radius: 999px; border: 2.5px solid var(--line); background: color-mix(in srgb, var(--line) 20%, transparent); }
+.hull.sunk { border-color: var(--o); background: color-mix(in srgb, var(--o) 18%, transparent); }
+.hull.hidden { border-style: dashed; background: transparent; opacity: .75; }
+.hull.new { animation: pop .45s var(--spring) both; }
+.cells8 { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); }
+.sea-cell { appearance: none; border: 0; padding: 0; margin: 0; background: transparent; position: relative; min-width: 0; min-height: 0; }
+button.sea-cell { cursor: pointer; }
+button.sea-cell[aria-disabled="true"] { cursor: default; }
+button.sea-cell:focus-visible { outline: 3px dashed var(--ink); outline-offset: -3px; z-index: 2; }
+button.sea-cell.nope { animation: nope .4s ease-in-out; }
+@media (hover: hover) {
+  .ocean[data-aim] button.sea-cell:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--hl) 50%, transparent); }
+  .ocean[data-aim] button.sea-cell:not([aria-disabled="true"]):hover::after { content: ""; position: absolute; inset: 24%; border: 2.5px solid var(--ink); border-radius: 50%; opacity: .5; animation: ghost .15s ease-out; }
+}
+.mark { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.mark .splash { fill: color-mix(in srgb, var(--x) 60%, transparent); transform-box: fill-box; transform-origin: center; }
+.mark .ripple { fill: none; stroke: var(--x); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.mark .x { fill: none; stroke: var(--o); stroke-width: 10; stroke-linecap: round; }
+.mark .burst { fill: var(--gold); opacity: 0; transform-box: fill-box; transform-origin: center; }
+.mark.land .splash { animation: pop .35s var(--spring) both; }
+.mark.land .ripple { animation: ripple .7s ease-out; }
+.mark.land .x { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .22s ease-out forwards; }
+.mark.land .x + .x { animation-delay: .12s; }
+.mark.land .burst { animation: burst .55s ease-out; }
+.fleetrow { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); min-height: 1.4rem; }
+.fleetrow .ship { display: inline-block; box-sizing: border-box; height: 12px; border-radius: 999px; border: 2px solid var(--line); background: color-mix(in srgb, var(--line) 20%, transparent); }
+.fleetrow .ship.sunk { border-color: var(--o); background: color-mix(in srgb, var(--o) 30%, transparent); opacity: .55; }
+main.erasing .mark, main.erasing .hull { opacity: 0; transition: opacity .3s; }
+@keyframes ripple { from { opacity: .9; transform: scale(.3); } to { opacity: 0; transform: scale(1.7); } }
+@keyframes burst { 0% { opacity: 0; transform: scale(.2); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4) rotate(35deg); } }
+@keyframes quake { 0%, 100% { transform: none; } 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-3px, -1px); } 80% { transform: translate(2px, 1px); } }
+@keyframes swapin { from { transform: translateX(24px) rotate(1deg); opacity: .2; } to { transform: none; opacity: 1; } }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Sea</span> <span>Battle</span></h1>
+  </div>
+
+  <div class="score duo" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <section class="sea">
+    <p class="boardlabel" id="big-label"></p>
+    <div class="ocean big" id="board">
+      <div class="hulls" id="big-hulls"></div>
+      <div class="cells8" id="big-cells" role="grid" aria-label="Sea to fire at"></div>
+    </div>
+    <div class="fleetrow" id="fleetrow"></div>
+    <p class="boardlabel" id="small-label"></p>
+    <div class="ocean small" id="mine">
+      <div class="hulls" id="small-hulls"></div>
+      <div class="cells8" id="small-cells" aria-hidden="true"></div>
+    </div>
+  </section>
+  <div class="tally" id="tally" role="status"></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level" hidden>
+      <div class="seg" role="group" aria-label="Computer level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Each side has four ships hidden in its sea: one of 4 squares, two of 3 and one of 2. Ships never touch, not even at the corners. Take turns firing at the other sea: a splash is a miss, a red cross is a hit. Sink every ship to win. In a 2-player game both fleets stay hidden, so you can share one screen.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const N = 8, SHIPS = [4, 3, 3, 2];
+  const other = p => p === 'b' ? 'r' : 'b';
+  const idx = (r, c) => r * N + c;
+  const around = i => {
+    const r = Math.floor(i / N), c = i % N, out = [];
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const rr = r + dr, cc = c + dc;
+      if (rr >= 0 && rr < N && cc >= 0 && cc < N) out.push(idx(rr, cc));
+    }
+    return out;
+  };
+  const beside = i => around(i).filter(j => Math.floor(j / N) === Math.floor(i / N) || j % N === i % N).filter(j => j !== i);
+
+  // Hide a fleet: ships in a straight line that never touch each other.
+  function placeFleet() {
+    for (;;) {
+      const blocked = new Set(), fleet = [];
+      for (const len of SHIPS) {
+        for (let tries = 0; tries < 300; tries++) {
+          const across = Math.random() < 0.5;
+          const r = Math.floor(Math.random() * (across ? N : N - len + 1)), c = Math.floor(Math.random() * (across ? N - len + 1 : N));
+          const cells = Array.from({ length: len }, (_, k) => across ? idx(r, c + k) : idx(r + k, c));
+          if (cells.some(x => blocked.has(x))) continue;
+          fleet.push({ len, cells });
+          for (const x of cells) for (const y of around(x)) blocked.add(y);
+          break;
+        }
+      }
+      if (fleet.length === SHIPS.length) return fleet;
+    }
+  }
+  const isSunk = (ship, shots) => ship.cells.every(x => shots[x] === 2);
+
+  // ---- Computer player: it only knows what its shots have shown ----
+  function cpuMove(S, level) {
+    const shots = S.shots.b, fleet = S.fleets.b;
+    const unknown = [];
+    for (let i = 0; i < N * N; i++) if (!shots[i]) unknown.push(i);
+    if (level === 'easy') return K.rand(unknown);
+    const sunkShips = fleet.filter(s => isSunk(s, shots));
+    const sunkCells = new Set(sunkShips.flatMap(s => s.cells));
+    const openHits = [];
+    for (let i = 0; i < N * N; i++) if (shots[i] === 2 && !sunkCells.has(i)) openHits.push(i);
+    if (level === 'medium') {
+      if (openHits.length) {
+        let cands = [];
+        if (openHits.length > 1) {   // carry on along the line of hits
+          const rows = new Set(openHits.map(h => Math.floor(h / N))), cols = new Set(openHits.map(h => h % N));
+          if (rows.size === 1) {
+            const r = [...rows][0], cs = openHits.map(h => h % N);
+            for (const c of [Math.min(...cs) - 1, Math.max(...cs) + 1]) if (c >= 0 && c < N && !shots[idx(r, c)]) cands.push(idx(r, c));
+          } else if (cols.size === 1) {
+            const c = [...cols][0], rs = openHits.map(h => Math.floor(h / N));
+            for (const r of [Math.min(...rs) - 1, Math.max(...rs) + 1]) if (r >= 0 && r < N && !shots[idx(r, c)]) cands.push(idx(r, c));
+          }
+        }
+        if (!cands.length) cands = openHits.flatMap(beside).filter(x => !shots[x]);
+        if (cands.length) return K.rand(cands);
+      }
+      return K.rand(unknown);
+    }
+    // Hard: count every way the ships still afloat could lie, and aim where most of them overlap.
+    const remaining = SHIPS.slice();
+    for (const s of sunkShips) remaining.splice(remaining.indexOf(s.len), 1);
+    const heat = Array(N * N).fill(0);
+    for (const len of remaining) for (const across of [true, false]) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      if (across ? c + len > N : r + len > N) continue;
+      const cells = Array.from({ length: len }, (_, k) => across ? idx(r, c + k) : idx(r + k, c));
+      if (cells.some(x => shots[x] === 1 || sunkCells.has(x))) continue;
+      const covers = cells.filter(x => shots[x] === 2).length;
+      if (openHits.length && !covers) continue;   // while chasing a ship, only count spots through its hits
+      for (const x of cells) if (!shots[x]) heat[x] += 1 + covers * 20;
+    }
+    let best = -1, picks = [];
+    for (const i of unknown) { if (heat[i] > best) { best = heat[i]; picks = [i]; } else if (heat[i] === best) picks.push(i); }
+    return K.rand(picks);
+  }
+
+  // ---- Drawing ----
+  const MISS = '<svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><circle class="ripple" cx="50" cy="50" r="30"/><circle class="splash" cx="50" cy="50" r="13"/></svg>';
+  const BURST = Array.from({ length: 16 }, (_, k) => { const a = k * Math.PI / 8, rr = k % 2 ? 22 : 46; return `${(50 + rr * Math.cos(a)).toFixed(1)} ${(50 + rr * Math.sin(a)).toFixed(1)}`; }).join(' L');
+  const HIT = `<svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path class="burst" d="M${BURST} Z"/><path class="x" pathLength="1" d="M27 27 L73 73"/><path class="x" pathLength="1" d="M73 27 L27 73"/></svg>`;
+
+  function makeCells(container, buttons) {
+    return Array.from({ length: N * N }, (_, i) => {
+      const el = document.createElement(buttons ? 'button' : 'div');
+      el.className = 'sea-cell';
+      if (buttons) { el.type = 'button'; el.setAttribute('role', 'gridcell'); el.addEventListener('click', () => tap(i)); }
+      container.appendChild(el);
+      return el;
+    });
+  }
+  const bigCells = makeCells($('big-cells'), true), smallCells = makeCells($('small-cells'), false);
+  const bigEl = $('board'), smallEl = $('mine');
+
+  function hullHTML(ship, cls) {
+    const a = ship.cells[0], across = ship.cells.length > 1 && ship.cells[1] - a === 1;
+    const r = Math.floor(a / N), c = a % N, cell = 100 / N, pad = 1.6;
+    const w = (across ? ship.len : 1) * cell - 2 * pad, h = (across ? 1 : ship.len) * cell - 2 * pad;
+    return `<span class="hull ${cls}" style="left:${c * cell + pad}%;top:${r * cell + pad}%;width:${w}%;height:${h}%"></span>`;
+  }
+
+  let shownHulls = { b: new Set(), r: new Set() }, bigShown = null;
+  // Paint one sea: its shots, plus the ships that may be seen (your own vs the computer, sunk ones, or all at the end).
+  function paint(side, cells, hullsEl, S, opts) {
+    const shots = S.shots[side], fleet = S.fleets[side];
+    const list = [];
+    fleet.forEach((ship, k) => {
+      const sunk = isSunk(ship, shots);
+      if (sunk) list.push([k, 'sunk']);
+      else if (opts.mine) list.push([k, '']);
+      else if (S.over) list.push([k, 'hidden']);
+    });
+    const key = side + '|' + list.map(([k, c]) => k + c).join(',');
+    if (hullsEl.dataset.key !== key) {
+      hullsEl.innerHTML = list.map(([k, c]) => hullHTML(fleet[k], c + (c === 'sunk' && !shownHulls[side].has(k) && !opts.fresh ? ' new' : ''))).join('');
+      hullsEl.dataset.key = key;
+      for (const [k, c] of list) if (c === 'sunk') shownHulls[side].add(k);
+    }
+    cells.forEach((el, i) => {
+      const v = shots[i];
+      if (el.dataset.v !== String(v)) { el.dataset.v = v; el.innerHTML = v === 1 ? MISS : v === 2 ? HIT : ''; }
+      if (el.firstElementChild) el.firstElementChild.classList.toggle('land', opts.landed === i);
+    });
+  }
+
+  const shake = (el, cls) => { el.classList.remove('swapin', 'quake'); void el.offsetWidth; el.classList.add(cls); };
+
+  function draw(S, info) {
+    const cpu = S.mode === 'cpu', NAME = G.NAME;
+    if (info.fresh) shownHulls = { b: new Set(), r: new Set() };
+    const bigSide = cpu ? 'r' : other(S.turn), smallSide = other(bigSide);
+    if (bigShown && bigShown !== bigSide && !info.fresh) shake(bigEl, 'swapin');   // 2 players: the seas change places each turn
+    bigShown = bigSide;
+    const landedOn = info.last != null && S.last ? S.last.side : null;
+    paint(bigSide, bigCells, $('big-hulls'), S, { mine: false, fresh: info.fresh, landed: landedOn === bigSide ? S.last.cell : -1 });
+    paint(smallSide, smallCells, $('small-hulls'), S, { mine: cpu, fresh: info.fresh, landed: landedOn === smallSide ? S.last.cell : -1 });
+    if (landedOn && S.shots[landedOn][S.last.cell] === 2) shake(landedOn === bigSide ? bigEl : smallEl, 'quake');
+    $('big-label').textContent = cpu ? 'Computer’s sea' : `${NAME[bigSide]}’s sea`;
+    $('small-label').textContent = cpu ? 'Your fleet' : `${NAME[smallSide]}’s sea`;
+    const shots = S.shots[bigSide];
+    bigCells.forEach((el, i) => {
+      el.disabled = false;
+      el.setAttribute('aria-disabled', String(!S.over && (!info.human || !!shots[i])));
+      el.setAttribute('aria-label', `Row ${Math.floor(i / N) + 1}, column ${i % N + 1}: ${shots[i] === 2 ? 'hit' : shots[i] === 1 ? 'miss' : 'not tried yet'}`);
+    });
+    if (info.human) bigEl.dataset.aim = '1'; else delete bigEl.dataset.aim;
+    $('fleetrow').innerHTML = '<span>Ships to find:</span>' + S.fleets[bigSide].map(s => `<span class="ship${isSunk(s, shots) ? ' sunk' : ''}" style="width:${s.len * 14}px" title="Ship of ${s.len}${isSunk(s, shots) ? ', sunk' : ''}"></span>`).join('');
+  }
+
+  function tap(i) {
+    if (!G.guard()) return;
+    const S = G.S;
+    if (S.shots[other(S.turn)][i]) { G.nope(bigCells[i]); G.say('You already fired there. Pick another square.'); return; }
+    G.play(i);
+  }
+
+  const afloat = (S, side) => S.fleets[side].filter(s => !isSunk(s, S.shots[side])).length;
+
+  const G = K.game({
+    key: 'sea-battle-v1',
+    eraseMs: 400,
+    notes: {
+      easy: 'Easy: the computer fires anywhere.',
+      medium: 'Medium: after a hit, the computer looks around it.',
+      hard: 'Hard: the computer works out where your ships are most likely to be.'
+    },
+    setup(S) { S.fleets = { b: placeFleet(), r: placeFleet() }; S.shots = { b: Array(N * N).fill(0), r: Array(N * N).fill(0) }; S.last = null; },
+    load(S, d) {
+      const okFleet = f => Array.isArray(f) && f.length === SHIPS.length && f.every((s, k) => s && Array.isArray(s.cells) && s.cells.length === SHIPS[k] && s.cells.every(x => Number.isInteger(x) && x >= 0 && x < N * N));
+      const okShots = a => Array.isArray(a) && a.length === N * N && a.every(v => v === 0 || v === 1 || v === 2);
+      if (!d.fleets || !okFleet(d.fleets.b) || !okFleet(d.fleets.r) || !d.shots || !okShots(d.shots.b) || !okShots(d.shots.r)) return false;
+      S.fleets = { b: d.fleets.b.map(s => ({ len: s.cells.length, cells: s.cells.slice() })), r: d.fleets.r.map(s => ({ len: s.cells.length, cells: s.cells.slice() })) };
+      S.shots = { b: d.shots.b.slice(), r: d.shots.r.slice() };
+      S.last = d.last && (d.last.side === 'b' || d.last.side === 'r') && Number.isInteger(d.last.cell) ? { side: d.last.side, cell: d.last.cell } : null;
+      return true;
+    },
+    draw,
+    apply(S, i, G) {
+      const target = other(S.turn), shots = S.shots[target];
+      const ship = S.fleets[target].find(s => s.cells.includes(i));
+      shots[i] = ship ? 2 : 1;
+      S.last = { side: target, cell: i };
+      const sunk = ship && isSunk(ship, shots);
+      if (sunk) for (const x of ship.cells) for (const y of around(x)) if (!shots[y]) shots[y] = 1;   // the water around a sunk ship is empty
+      K.sfx(sunk ? 'king' : ship ? 'boom' : 'splash');
+      const cpu = S.mode === 'cpu', me = cpu && S.turn === 'b', them = cpu && S.turn === 'r';
+      let note;
+      if (sunk) note = me ? `You sank a ship of ${ship.len}!` : them ? `The computer sank your ship of ${ship.len}!` : `${G.NAME[S.turn]} sank a ship of ${ship.len}!`;
+      else if (ship) note = me ? 'Hit!' : them ? 'The computer hit your ship!' : `${G.NAME[S.turn]} hit a ship!`;
+      else note = me ? 'Splash! You missed.' : them ? 'The computer missed.' : `${G.NAME[S.turn]} missed.`;
+      return { last: i, wait: 1000, note };
+    },
+    result(S) {
+      for (const side of ['b', 'r']) if (S.fleets[side].every(s => isSunk(s, S.shots[side]))) return { p: other(side) };
+      return null;
+    },
+    fresh: S => S.shots.b.every(v => !v) && S.shots.r.every(v => !v),
+    tally: S => ({ b: afloat(S, 'b'), r: afloat(S, 'r'), unit: 'Ships left' }),
+    note: (S, G) => G.canAct() && S.shots.b.every(v => !v) && S.shots.r.every(v => !v)
+      ? (S.mode === 'cpu' ? 'Tap the computer’s sea to fire.' : `Tap ${G.NAME[other(S.turn)]}’s sea to fire.`) : '',
+    cpuMove,
+    cpuDelay: () => 700
+  });
+  G.start();
+})();
+</script>

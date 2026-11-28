@@ -1,6 +1,6 @@
 # Paper Games
 
-Six kid-friendly classic games, hand-drawn on graph paper. Play with a friend on one screen, or against the computer on Easy, Medium or Hard.
+Nine kid-friendly classic games, hand-drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.
 
 Play online: https://natvich.github.io/OX/
 
@@ -13,12 +13,15 @@ Play online: https://natvich.github.io/OX/
 | `dots-and-boxes.html` | Dots and Boxes: draw lines between dots, close a box to claim it and go again |
 | `reversi.html` | Reversi: trap the other player's discs to flip them to your color |
 | `memory.html` | Memory: turn over two cards at a time and find matching pairs |
+| `sea-battle.html` | Sea Battle: the classic battleships game on an 8 × 8 sea |
+| `snowman.html` | Snowman: a kid-friendly Hangman; guess the word before the snowman melts |
+| `snakes-and-ladders.html` | Snakes and Ladders: roll the dice and race to square 100 |
 
-`kit.css` and `kit.js` hold what the games share: the look, sounds, confetti, game pieces, and (for Dots and Boxes, Reversi and Memory) the turns, scores, levels and restarts.
+`kit.css` and `kit.js` hold what the games share: the look, sounds, confetti, game pieces, and (for Dots and Boxes, Reversi, Memory, Sea Battle and Snakes and Ladders) the turns, scores, levels and restarts.
 
 ## In every game
 
-- 2 players on one screen, or vs the computer on Easy, Medium or Hard.
+- 2 players on one screen, or vs the computer on Easy, Medium or Hard (Snakes and Ladders is all luck, so it has no levels).
 - Each opponent keeps its own score, saved on your device.
 - After a win, tap the board to play again. After a draw, a new round starts by itself. The loser goes first.
 - Pen-and-paper animations, sounds with an on/off button, and confetti when you win.
@@ -30,6 +33,9 @@ Play online: https://natvich.github.io/OX/
 - **Dots and Boxes:** 4 × 4 boxes. Drawing the last side of a box claims it and gives you another turn.
 - **Reversi:** if you can't move, your turn is skipped. The game ends when nobody can move.
 - **Memory:** 8 pairs. Finding a pair gives you another turn. The computer only knows cards it has seen, and how many it remembers depends on the level.
+- **Sea Battle:** each side has ships of 4, 3, 3 and 2 squares that never touch. Players take turns firing one shot. When a ship sinks, the water around it is marked. In a 2-player game both fleets stay hidden so you can share one screen.
+- **Snowman:** you can miss 7 times. Against the computer, it picks the word (Easy: 3 to 4 letters, Medium: 5 to 6, Hard: 6 to 10 with the clue held back until 4 misses). With 2 players, one types a secret word and the other guesses, then you swap.
+- **Snakes and Ladders:** you need the exact roll to land on 100; if the roll is too big, you stay where you are.
 
 ## Play locally
 

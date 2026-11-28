@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snakes and Ladders</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Board: 100 numbered squares, snaking from the bottom left to the top. Pieces hop, climb and slide. */
+.sl { position: relative; width: 100%; aspect-ratio: 1; max-width: 100%; box-sizing: border-box; border: 2.5px solid var(--line); border-radius: 6px; }
+.squares { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-template-rows: repeat(10, minmax(0, 1fr)); }
+.sl-sq { position: relative; min-width: 0; min-height: 0; border-right: 1px solid color-mix(in srgb, var(--line) 18%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--line) 18%, transparent); }
+.sl-sq.tint { background: color-mix(in srgb, var(--hl) 22%, transparent); }
+.sl-sq .num { position: absolute; top: 3%; left: 7%; font-family: var(--font-hand); font-size: clamp(.55rem, 2.3vw, .85rem); line-height: 1; color: var(--muted); }
+.sl-sq.home { background: color-mix(in srgb, var(--gold) 35%, transparent); }
+.sl-sq .tag { position: absolute; inset: auto 0 6% 0; text-align: center; font-family: var(--font-hand); font-size: clamp(.5rem, 2vw, .75rem); color: var(--ink); }
+.sl .art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ladder .rail { fill: none; stroke: var(--gold-edge); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .6s ease-out forwards; animation-delay: calc(.2s + var(--n, 0) * .08s); }
+.ladder .rung { fill: none; stroke: var(--gold-edge); stroke-width: 7; stroke-linecap: round; opacity: 0; animation: say .3s ease-out forwards; animation-delay: calc(.6s + var(--n, 0) * .08s); }
+.snake .body { fill: none; stroke: var(--leaf); stroke-width: 24; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .7s ease-out forwards; animation-delay: calc(.9s + var(--n, 0) * .08s); }
+.snake .stripe { fill: none; stroke: var(--gold); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 3 26; opacity: 0; animation: say .3s ease-out forwards; animation-delay: calc(1.5s + var(--n, 0) * .08s); }
+.snake .head { fill: var(--leaf); stroke: color-mix(in srgb, var(--leaf) 60%, var(--line)); stroke-width: 3; }
+.snake .eye { fill: var(--snow); } .snake .pupil { fill: var(--line); }
+.snake .tongue { fill: none; stroke: var(--o); stroke-width: 4; stroke-linecap: round; }
+.snake .face { opacity: 0; animation: say .3s ease-out forwards; animation-delay: calc(1.5s + var(--n, 0) * .08s); }
+.snake .track { fill: none; stroke: none; }
+.tokens { position: absolute; inset: 0; pointer-events: none; }
+.tok { position: absolute; width: 7.5%; height: 7.5%; transform: translate(-50%, -50%); transition: left .16s ease-out, top .16s ease-out; z-index: 1; }
+.tok.front { z-index: 2; }
+.tok.glide { transition: left .9s ease-in-out, top .9s ease-in-out; }
+.tok.slither { transition: none; }
+.tok svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, .35)); }
+.tok.hop svg { animation: hop .19s ease-out; }
+.tok.cheer svg { animation: cheer .6s var(--spring) .3s 3; }
+main.erasing .tok svg { transform: scale(.2); opacity: 0; transition: transform .3s, opacity .3s; }
+.roller { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.die { width: 84px; height: 84px; padding: 6px; border-radius: 22px; border: 3px solid var(--line); background: var(--card); cursor: pointer; transition: transform .1s, border-color .2s, box-shadow .2s; }
+.die:active { transform: scale(.94); }
+.die[aria-disabled="true"] { cursor: default; opacity: .6; }
+.die[data-turn="b"] { border-color: var(--x); box-shadow: 0 0 0 5px color-mix(in srgb, var(--x) 22%, transparent); }
+.die[data-turn="r"] { border-color: var(--o); box-shadow: 0 0 0 5px color-mix(in srgb, var(--o) 22%, transparent); }
+.die:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.die svg { width: 100%; height: 100%; display: block; }
+.die .pip { fill: var(--ink); }
+.die[data-turn="b"] .pip { fill: var(--x); } .die[data-turn="r"] .pip { fill: var(--o); }
+.die .q { font-family: var(--font-hand); font-size: 58px; fill: var(--muted); text-anchor: middle; }
+.die.rolling svg { animation: tumbleDie .7s ease-out; }
+.die.rolling[aria-disabled="true"] { opacity: 1; }
+.die.nope { animation: nope .4s ease-in-out; }
+.rollhint { margin: 0; max-width: 14ch; font-family: var(--font-hand); font-size: 1.35rem; line-height: 1.1; color: var(--muted); }
+@keyframes hop { 0%, 100% { transform: none; } 45% { transform: translateY(-38%) scale(1.08); } }
+@keyframes tumbleDie { 0% { transform: rotate(0) scale(1); } 40% { transform: rotate(320deg) scale(.8); } 70% { transform: rotate(560deg) scale(1.1); } 100% { transform: rotate(720deg) scale(1); } }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Snakes</span> <span>and</span> <span>Ladders</span></h1>
+  </div>
+
+  <div class="score duo" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="sl" id="board" role="img" aria-label="Snakes and ladders board">
+    <div class="squares" id="squares"></div>
+    <svg class="art" id="art" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
+    <div class="tokens" id="tokens"></div>
+  </div>
+  <div class="roller">
+    <button class="die" id="die" type="button" aria-label="Roll the dice"></button>
+    <p class="rollhint" id="rollhint"></p>
+  </div>
+  <div class="tally" id="tally" role="status"></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Tap the dice to roll, and your piece hops that many squares. Land at the bottom of a ladder to climb up it. Land on a snake’s head and you slide down to its tail. The first to reach square 100 wins, but you need the exact number to land on it. This game is all luck, so the computer just takes its turns.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const LADDERS = { 3: 22, 8: 30, 21: 42, 28: 55, 36: 57, 51: 72, 63: 84, 71: 91, 80: 99 };
+  const SNAKES = { 17: 7, 34: 15, 47: 26, 56: 38, 67: 49, 76: 58, 87: 66, 93: 73, 97: 78 };
+  const JUMP = { ...LADDERS, ...SNAKES };
+  const HOP = 190, ROLL = 700, GLIDE = 900;
+  // The middle of square n, in board units (the board is 1000 by 1000).
+  const center = n => {
+    const r = Math.floor((n - 1) / 10), k = (n - 1) % 10, c = r % 2 ? 9 - k : k;
+    return [c * 100 + 50, (9 - r) * 100 + 50];
+  };
+
+  // ---- The board ----
+  for (let R = 0; R < 10; R++) for (let C = 0; C < 10; C++) {
+    const r = 9 - R, n = r * 10 + (r % 2 ? 10 - C : C + 1);
+    const sq = document.createElement('div');
+    sq.className = 'sl-sq' + ((R + C) % 2 ? ' tint' : '') + (n === 100 ? ' home' : '');
+    sq.innerHTML = `<span class="num">${n}</span>${n === 1 ? '<span class="tag">Start</span>' : n === 100 ? '<span class="tag">Finish!</span>' : ''}`;
+    $('squares').appendChild(sq);
+  }
+  function snakePath(head, tail) {
+    const [x1, y1] = center(head), [x2, y2] = center(tail);
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
+    const steps = Math.max(4, Math.round(len / 90)), amp = 46;
+    let d = `M${x1} ${y1}`;
+    for (let k = 1; k <= steps; k++) {
+      const tc = (k - 0.5) / steps, te = k / steps, side = k % 2 ? 1 : -1, fade = Math.min(1, (steps - k + 1) / 2);
+      d += ` Q ${(x1 + dx * tc + nx * amp * side * fade).toFixed(1)} ${(y1 + dy * tc + ny * amp * side * fade).toFixed(1)} ${(x1 + dx * te).toFixed(1)} ${(y1 + dy * te).toFixed(1)}`;
+    }
+    return d;
+  }
+  let art = '', n = 0;
+  for (const [a, b] of Object.entries(LADDERS)) {
+    const [x1, y1] = center(+a), [x2, y2] = center(b);
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ox = -dy / len * 19, oy = dx / len * 19;
+    let rungs = '';
+    const count = Math.max(2, Math.floor(len / 58));
+    for (let k = 1; k < count; k++) { const t = k / count, x = x1 + dx * t, y = y1 + dy * t; rungs += ` M${(x + ox).toFixed(1)} ${(y + oy).toFixed(1)} L${(x - ox).toFixed(1)} ${(y - oy).toFixed(1)}`; }
+    art += `<g class="ladder" style="--n:${n++}"><path class="rail" pathLength="1" d="M${x1 + ox} ${y1 + oy} L${x2 + ox} ${y2 + oy}"/><path class="rail" pathLength="1" d="M${x1 - ox} ${y1 - oy} L${x2 - ox} ${y2 - oy}"/><path class="rung" d="${rungs}"/></g>`;
+  }
+  n = 0;
+  for (const [h, t] of Object.entries(SNAKES)) {
+    const d = snakePath(+h, t), [hx, hy] = center(+h), [tx, ty] = center(t);
+    const len = Math.hypot(hx - tx, hy - ty), ux = (hx - tx) / len, uy = (hy - ty) / len, px = -uy, py = ux;
+    const tip = [hx + ux * 26, hy + uy * 26];
+    art += `<g class="snake" style="--n:${n++}"><path class="track" id="track-${h}" d="${d}"/><path class="body" pathLength="1" d="${d}"/><path class="stripe" d="${d}"/>`
+      + `<g class="face"><circle class="head" cx="${hx}" cy="${hy}" r="24"/>`
+      + `<path class="tongue" d="M${tip[0].toFixed(1)} ${tip[1].toFixed(1)} l${(ux * 14 + px * 6).toFixed(1)} ${(uy * 14 + py * 6).toFixed(1)} M${tip[0].toFixed(1)} ${tip[1].toFixed(1)} l${(ux * 14 - px * 6).toFixed(1)} ${(uy * 14 - py * 6).toFixed(1)}"/>`
+      + [1, -1].map(s => `<circle class="eye" cx="${(hx + px * 9 * s + ux * 7).toFixed(1)}" cy="${(hy + py * 9 * s + uy * 7).toFixed(1)}" r="6"/><circle class="pupil" cx="${(hx + px * 9 * s + ux * 9).toFixed(1)}" cy="${(hy + py * 9 * s + uy * 9).toFixed(1)}" r="3"/>`).join('')
+      + `</g></g>`;
+  }
+  $('art').innerHTML = art;
+
+  // ---- Pieces and dice ----
+  const toks = {};
+  for (const p of ['b', 'r']) {
+    const el = document.createElement('div');
+    el.className = 'tok ' + p;
+    el.innerHTML = K.disc(p);
+    $('tokens').appendChild(el);
+    toks[p] = el;
+  }
+  let shown = { b: 1, r: 1 }, timers = [], animating = false, frame = 0;
+  function placeAll() {
+    for (const p of ['b', 'r']) {
+      const [x, y] = center(shown[p]), same = shown.b === shown.r, off = same ? (p === 'b' ? -17 : 17) : 0;
+      toks[p].style.left = (x + off) / 10 + '%';
+      toks[p].style.top = (y + off) / 10 + '%';
+    }
+  }
+  function stopAnim() { timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(frame); animating = false; for (const p in toks) toks[p].classList.remove('glide', 'slither', 'hop'); }
+  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+
+  const PIPS = { 1: [[50, 50]], 2: [[30, 30], [70, 70]], 3: [[28, 28], [50, 50], [72, 72]], 4: [[30, 30], [70, 30], [30, 70], [70, 70]], 5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]], 6: [[30, 26], [70, 26], [30, 50], [70, 50], [30, 74], [70, 74]] };
+  const dieFace = v => `<svg viewBox="0 0 100 100" aria-hidden="true">${v ? PIPS[v].map(([x, y]) => `<circle class="pip" cx="${x}" cy="${y}" r="9"/>`).join('') : '<text class="q" x="50" y="70">?</text>'}</svg>`;
+  const die = $('die');
+  die.innerHTML = dieFace(0);
+
+  // Roll the dice, hop square by square, then climb a ladder or slide down a snake.
+  function animateRoll(lr) {
+    stopAnim();
+    const p = lr.p;
+    if (K.reduceMotion()) { die.innerHTML = dieFace(lr.roll); shown[p] = lr.final; placeAll(); return; }   // no hopping or sliding
+    animating = true;
+    die.classList.remove('rolling'); void die.offsetWidth; die.classList.add('rolling');
+    for (let t = 0; t < ROLL - 100; t += 90) at(t, () => { die.innerHTML = dieFace(1 + Math.floor(Math.random() * 6)); });
+    at(ROLL - 100, () => { die.innerHTML = dieFace(lr.roll); });
+    at(ROLL, () => die.classList.remove('rolling'));
+    toks.b.classList.toggle('front', p === 'b'); toks.r.classList.toggle('front', p === 'r');
+    let t = ROLL;
+    lr.path.forEach(sq => {
+      at(t, () => {
+        shown[p] = sq; placeAll();
+        toks[p].classList.remove('hop'); void toks[p].offsetWidth; toks[p].classList.add('hop');
+        K.sfx('step');
+      });
+      t += HOP;
+    });
+    if (lr.kind === 'ladder') {
+      at(t + 100, () => { K.sfx('climb'); toks[p].classList.add('glide'); shown[p] = lr.final; placeAll(); });
+      at(t + 100 + GLIDE, () => { toks[p].classList.remove('glide'); animating = false; });
+    } else if (lr.kind === 'snake') {
+      at(t + 100, () => {
+        K.sfx('slide');
+        const track = document.getElementById('track-' + lr.to), total = track.getTotalLength(), t0 = performance.now();
+        toks[p].classList.add('slither');
+        const step = now => {
+          const k = Math.min(1, (now - t0) / GLIDE), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+          const pt = track.getPointAtLength(total * e);
+          toks[p].style.left = pt.x / 10 + '%'; toks[p].style.top = pt.y / 10 + '%';
+          if (k < 1) frame = requestAnimationFrame(step);
+          else { toks[p].classList.remove('slither'); shown[p] = lr.final; placeAll(); animating = false; }
+        };
+        frame = requestAnimationFrame(step);
+      });
+    } else at(t, () => { animating = false; });
+  }
+
+  function draw(S, info) {
+    if (info.fresh) {
+      stopAnim();
+      shown = { b: S.pos.b, r: S.pos.r };
+      for (const p in toks) { toks[p].classList.remove('cheer'); toks[p].classList.add('glide'); }
+      placeAll();
+      at(GLIDE, () => { for (const p in toks) toks[p].classList.remove('glide'); });
+      die.innerHTML = dieFace(S.lastRoll ? S.lastRoll.roll : 0);
+    }
+    if (info.last) animateRoll(info.last);
+    else if (!animating) { shown = { b: S.pos.b, r: S.pos.r }; placeAll(); }
+    die.dataset.turn = S.over ? '' : S.turn;
+    die.setAttribute('aria-disabled', String(!info.human));
+    $('rollhint').textContent = S.over ? '' : info.human ? 'Tap the dice to roll!' : '';
+    $('board').setAttribute('aria-label', `Snakes and ladders board. ${G.who('b')[0].toUpperCase() + G.who('b').slice(1)} on square ${S.pos.b}, ${G.who('r')} on square ${S.pos.r}.`);
+  }
+
+  die.addEventListener('click', () => {
+    if (!G.guard()) return;
+    G.play(1 + Math.floor(Math.random() * 6));
+  });
+
+  const G = K.game({
+    key: 'snakes-game-v1',
+    noLevels: true,
+    cpuWord: 'Rolling',
+    eraseMs: 350,
+    notes: {},
+    setup(S) { S.pos = { b: 1, r: 1 }; S.lastRoll = null; },
+    load(S, d) {
+      if (!d.pos || ![d.pos.b, d.pos.r].every(v => Number.isInteger(v) && v >= 1 && v <= 100)) return false;
+      S.pos = { b: d.pos.b, r: d.pos.r };
+      S.lastRoll = d.lastRoll && Number.isInteger(d.lastRoll.roll) && d.lastRoll.roll >= 1 && d.lastRoll.roll <= 6 ? { roll: d.lastRoll.roll, n: 0 } : null;
+      return true;
+    },
+    draw,
+    apply(S, roll, G) {
+      const p = S.turn, from = S.pos[p], path = [];
+      let to = from + roll;
+      if (to > 100) to = from;   // you need the exact number to land on 100
+      else for (let k = from + 1; k <= to; k++) path.push(k);
+      const final = JUMP[to] || to, kind = final > to ? 'ladder' : final < to ? 'snake' : null;
+      S.pos[p] = final;
+      S.lastRoll = { p, roll, from, to, final, kind, path, n: ((S.lastRoll && S.lastRoll.n) || 0) + 1 };
+      K.sfx('roll');
+      const cpu = S.mode === 'cpu', you = cpu && p === 'b';
+      const who = cpu ? (you ? 'You' : 'The computer') : G.NAME[p];
+      let note = `${who} rolled ${roll}.`;
+      if (!path.length) note += ` ${you ? 'You need' : cpu ? 'It needs' : G.NAME[p] + ' needs'} exactly ${100 - from} to finish.`;
+      else if (kind === 'ladder') note += ' Up the ladder!';
+      else if (kind === 'snake') note += ' Oh no, a snake!';
+      const wait = ROLL + path.length * HOP + (kind ? 100 + GLIDE : 0) + 300;
+      return { last: S.lastRoll, wait, after: () => note };
+    },
+    result: S => S.pos.b === 100 ? { p: 'b' } : S.pos.r === 100 ? { p: 'r' } : null,
+    fresh: S => !S.lastRoll,
+    tally: S => ({ b: S.pos.b, r: S.pos.r, unit: 'Square' }),
+    note: (S, G) => G.canAct() && !S.lastRoll ? 'Tap the dice to roll.' : '',
+    cpuMove: () => 1 + Math.floor(Math.random() * 6),
+    cpuDelay: () => 800,
+    onEnd(S, res) { if (res.p) toks[res.p].classList.add('cheer'); }
+  });
+  G.start();
+})();
+</script>

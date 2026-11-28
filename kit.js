@@ -44,6 +44,14 @@
       else if (kind === 'capture') { tone(520, t, 0.08); tone(780, t + 0.08, 0.12); }
       else if (kind === 'king') [784, 988, 1175].forEach((f, i) => tone(f, t + i * 0.08, 0.14, 0.1));
       else if (kind === 'nope') tone(196, t, 0.14, 0.07);
+      else if (kind === 'step') tone(620, t, 0.05, 0.05);
+      else if (kind === 'roll') [0, 0.07, 0.14, 0.21, 0.28, 0.35].forEach(d => tone(260 + Math.random() * 360, t + d, 0.04, 0.05));
+      else if (kind === 'climb') [523, 587, 659, 698, 784, 880].forEach((f, i) => tone(f, t + i * 0.08, 0.1, 0.08));
+      else if (kind === 'slide') sweep(760, 150, t, 0.8, 0.07);
+      else if (kind === 'splash') { sweep(1300, 280, t, 0.28, 0.05); tone(180, t, 0.1, 0.04, 'sine'); }
+      else if (kind === 'boom') { tone(90, t, 0.35, 0.22, 'sine'); sweep(420, 70, t, 0.32, 0.1); }
+      else if (kind === 'right') { tone(784, t, 0.09); tone(988, t + 0.08, 0.12); }
+      else if (kind === 'melt') sweep(620, 210, t, 0.4, 0.06);
       else if (kind === 'erase') sweep(900, 260, t, 0.3, 0.05);
       else if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, t + 0.15 + i * 0.1, 0.18));
       else if (kind === 'lose') [392, 330, 262].forEach((f, i) => tone(f, t + 0.15 + i * 0.15, 0.22, 0.1));
@@ -130,7 +138,9 @@
     const blankScore = () => ({ b: 0, r: 0, D: 0 });
     let S, busy = false, erasing = false, enter = true, autoTimer, cpuTimer, waitTimer;
     let countdown = 0, endedAt = 0, statusKey = '', round = 0, flash = '', tallyEls = null;
-    const scoreKey = () => S.mode === 'cpu' ? S.level : '2p';
+    const levels = !cfg.noLevels;   // a game of pure luck has no computer levels
+    const SCORE_KEYS = levels ? ['2p', 'easy', 'medium', 'hard'] : ['2p', 'cpu'];
+    const scoreKey = () => S.mode === 'cpu' ? (levels ? S.level : 'cpu') : '2p';
     const score = () => S.scores[scoreKey()];
     const cpuTurn = () => S.mode === 'cpu' && S.turn === 'r';
     const canAct = () => !busy && !erasing && !S.over && !cpuTurn();
@@ -181,7 +191,7 @@
       replay($(res.p ? 'n-' + res.p : 'n-d'), 'bump');
       const cpu = S.mode === 'cpu';
       if (!res.p) {
-        if (cpu && S.level === 'hard') { sfx('win'); confetti(boardEl); }   // a draw against Hard counts as a win
+        if (cpu && levels && S.level === 'hard') { sfx('win'); confetti(boardEl); }   // a draw against Hard counts as a win
         else { sfx('draw'); replay(boardEl, 'shrug'); }
         scheduleNext();
       } else if (cpu && res.p === 'r') sfx('lose');
@@ -193,7 +203,8 @@
       const cpu = S.mode === 'cpu', sc = score();
       $('lbl-b').textContent = cpu ? 'You' : 'Blue';
       $('lbl-r').textContent = cpu ? 'Computer' : 'Red';
-      $('n-b').textContent = sc.b; $('n-r').textContent = sc.r; $('n-d').textContent = sc.D;
+      $('n-b').textContent = sc.b; $('n-r').textContent = sc.r;
+      if ($('n-d')) $('n-d').textContent = sc.D;
       $('score-b').classList.toggle('turn', !S.over && S.turn === 'b');
       $('score-r').classList.toggle('turn', !S.over && S.turn === 'r');
     }
@@ -220,6 +231,7 @@
       const cpu = S.mode === 'cpu';
       $('mode-2p').setAttribute('aria-pressed', String(!cpu));
       $('mode-cpu').setAttribute('aria-pressed', String(cpu));
+      if (!levels) return;
       $('level').hidden = !cpu;
       for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).setAttribute('aria-pressed', String(S.level === l));
       $('level-note').textContent = cfg.notes[S.level];
@@ -239,11 +251,11 @@
           const cpuWon = cpu && over.p === 'r';
           html = big(over.p, cpuWon ? 'spin' : 'jump party') + `<mark>${cpu ? (cpuWon ? 'Computer wins!' : 'You win!') : NAME[over.p] + ' wins!'}</mark>`;
         } else if (kind === 'draw') {
-          html = big('b', 'small bonk-l') + big('r', 'small bonk-r') + `<mark>${cpu && S.level === 'hard' ? 'Draw! Well played!' : 'Draw!'}</mark>`;
+          html = big('b', 'small bonk-l') + big('r', 'small bonk-r') + `<mark>${cpu && levels && S.level === 'hard' ? 'Draw! Well played!' : 'Draw!'}</mark>`;
         } else if (kind === 'fresh') {
           html = big(S.turn, ct ? 'pop think' : 'pop bob') + `<span class="say">${cpu ? (ct ? 'Computer starts!' : 'You start!') : NAME[S.turn] + ' starts!'}</span>`;
         } else if (ct) {
-          html = big('r', 'flip think') + '<span class="say">Thinking<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>';
+          html = big('r', 'flip think') + `<span class="say">${cfg.cpuWord || 'Thinking'}<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span>`;
         } else {
           html = big(S.turn, 'flip bob') + `<span class="say">${cpu ? 'Your turn' : NAME[S.turn] + '’s turn'}</span>`;
         }
@@ -322,7 +334,7 @@
     });
     $('mode-2p').addEventListener('click', () => setMode('2p'));
     $('mode-cpu').addEventListener('click', () => setMode('cpu'));
-    for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => setLevel(l));
+    if (levels) for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => setLevel(l));
     bindSound($('sound'));
     // After a win, a tap anywhere on the board starts the next round.
     boardEl.addEventListener('click', () => {
@@ -333,13 +345,13 @@
     function normalize(d) {
       const s = {
         turn: 'b', starter: 'b', nextStarter: 'b', mode: '2p', level: 'medium', over: null,
-        scores: { '2p': blankScore(), easy: blankScore(), medium: blankScore(), hard: blankScore() }
+        scores: Object.fromEntries(SCORE_KEYS.map(k => [k, blankScore()]))
       };
       cfg.setup(s);
       if (!d || typeof d !== 'object') return s;
       const P = v => v === 'b' || v === 'r' ? v : null;
       if (d.mode === 'cpu') s.mode = 'cpu';
-      if (cfg.notes[d.level]) s.level = d.level;
+      if (levels && cfg.notes[d.level]) s.level = d.level;
       for (const k of Object.keys(s.scores)) {
         const v = d.scores && d.scores[k];
         if (v) s.scores[k] = { b: +v.b || 0, r: +v.r || 0, D: +v.D || 0 };

@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snowman</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Guess the word one letter at a time. Each wrong letter melts a piece of the snowman. */
+.stage { display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: default; }
+.stage.over { cursor: pointer; }
+.snowman { width: min(250px, 66%); height: auto; overflow: visible; --m: 0; }
+.snowman.saved { animation: cheer .7s var(--spring) .2s 2; }
+.snowman .ground { fill: none; stroke: var(--line); stroke-width: 3; stroke-linecap: round; }
+.snowman .puddle { fill: color-mix(in srgb, var(--x) 30%, transparent); transform-box: fill-box; transform-origin: center; transform: scale(calc(var(--m) / 7)); transition: transform .8s ease-out; }
+.snowman .sun { transform-box: fill-box; transform-origin: center; transform: scale(calc(.8 + var(--m) * .07)); transition: transform .8s ease-out; }
+.snowman .sun circle { fill: var(--gold); stroke: var(--gold-edge); stroke-width: 2; }
+.snowman .sun path { fill: none; stroke: var(--gold-edge); stroke-width: 3; stroke-linecap: round; }
+.snowman .snow { fill: var(--snow); stroke: var(--line); stroke-width: 3; }
+.snowman .coal { fill: var(--line); }
+.snowman .carrot { fill: var(--carrot); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.snowman .twig { fill: none; stroke: var(--gold-edge); stroke-width: 4.5; stroke-linecap: round; }
+.snowman .scarf { fill: var(--o); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.snowman .hat { fill: var(--line); }
+.snowman .band { fill: var(--o); }
+.snowman .part { transform-box: fill-box; transform-origin: 50% 100%; }
+.snowman .part.gone { opacity: 0; }
+.snowman .part.gone.tumble { animation: tumble .8s ease-in forwards; opacity: 1; }
+.snowman .part.gone.melt { animation: meltdown 1s ease-in forwards; opacity: 1; }
+.snowman .part.back { animation: pop .45s var(--spring) both; animation-delay: calc(var(--k, 0) * 70ms); }
+.word { container-type: inline-size; width: 100%; display: flex; justify-content: center; gap: 6px; min-height: 3.2rem; --len: 5; }
+.slot { flex: 0 1 2.6rem; max-width: calc((100% - (var(--len) - 1) * 6px) / var(--len)); height: 3rem; box-sizing: border-box; border-bottom: 3px solid var(--line); display: grid; place-items: end center; padding-bottom: 2px; font-family: var(--font-hand); font-size: min(2.4rem, calc(90cqw / var(--len))); line-height: 1; }
+.slot .ch { display: inline-block; animation: pop .35s var(--spring) both; }
+.slot .ch.missed { color: var(--o); }
+.clue { margin: 0; font-size: .95rem; color: var(--muted); min-height: 1.4em; text-align: center; }
+.clue b { color: var(--ink); }
+.tries { margin: 0; font-size: .85rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-height: 1.2em; }
+main.erasing .word, main.erasing .clue, main.erasing .tries { opacity: 0; transition: opacity .3s; }
+.keys { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.key {
+  font: 700 1.15rem var(--font-body); min-height: 2.9rem; border-radius: 10px; border: 2px solid var(--line);
+  background: var(--card); color: var(--ink); cursor: pointer; padding: 0; transition: transform .1s, background-color .2s;
+}
+.key:active { transform: scale(.94); }
+.key:disabled { cursor: default; }
+.key.right { background: color-mix(in srgb, var(--x) 22%, var(--card)); border-color: var(--x); color: var(--x); }
+.key.wrong { background: transparent; color: var(--muted); border-color: color-mix(in srgb, var(--line) 30%, transparent); text-decoration: line-through; text-decoration-color: var(--o); text-decoration-thickness: 3px; }
+.key:focus-visible { outline: 3px solid var(--x); outline-offset: 2px; }
+.setter { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 16px; border: 2px dashed color-mix(in srgb, var(--line) 45%, transparent); border-radius: 12px; background: var(--card); animation: say .35s ease-out; }
+.setter label { font-weight: 700; font-size: .9rem; }
+.setter input[type="text"] { font: 700 1.3rem var(--font-body); letter-spacing: .12em; text-transform: uppercase; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); width: 100%; box-sizing: border-box; }
+.setter #clue-input { letter-spacing: normal; text-transform: none; font-size: 1rem; font-weight: 400; }
+.setter input.secret { -webkit-text-security: disc; }
+.setter input:focus-visible { outline: 3px solid var(--x); outline-offset: 2px; }
+.setter .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.setter .show { display: inline-flex; gap: 6px; align-items: center; font-weight: 400; }
+.setter .err { color: var(--o); font-weight: 700; min-height: 1.2em; margin: 0; font-size: .9rem; }
+.btn.go { background: var(--x); border-color: var(--x); color: var(--paper); font-size: 1rem; padding: 10px 20px; }
+@keyframes tumble { 0% { transform: none; opacity: 1; } 30% { transform: translateY(-8px) rotate(-14deg); opacity: 1; } 100% { transform: translateY(80px) rotate(80deg); opacity: 0; } }
+@keyframes meltdown { 0% { transform: none; opacity: 1; } 100% { transform: scaleY(.05) scaleX(1.35); opacity: 0; } }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Snowman</span></h1>
+  </div>
+
+  <div class="score duo" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="stage" id="board">
+    <svg class="snowman" id="snowman" viewBox="0 0 220 230" aria-hidden="true">
+      <g class="sun"><circle cx="190" cy="30" r="15"/><path d="M190 6 L190 1 M190 54 L190 59 M166 30 L161 30 M214 30 L219 30 M173 13 L169 9 M207 47 L211 51 M207 13 L211 9 M173 47 L169 51"/></g>
+      <ellipse class="puddle" cx="110" cy="209" rx="70" ry="9"/>
+      <path class="ground" d="M8 206 C 70 203, 150 209, 212 205"/>
+      <g class="part" id="p-arm1"><path class="twig" d="M72 152 L34 124 M46 133 L40 116 M46 133 L28 136"/></g>
+      <g class="part" id="p-arm2"><path class="twig" d="M148 152 L186 124 M174 133 L180 116 M174 133 L192 136"/></g>
+      <g class="part" id="p-body"><circle class="snow" cx="110" cy="160" r="45"/><circle class="coal" cx="110" cy="140" r="4"/><circle class="coal" cx="110" cy="158" r="4"/><circle class="coal" cx="110" cy="176" r="4"/></g>
+      <g class="part" id="p-head"><circle class="snow" cx="110" cy="90" r="29"/><circle class="coal" cx="99" cy="83" r="3.6"/><circle class="coal" cx="121" cy="83" r="3.6"/><circle class="coal" cx="97" cy="100" r="2"/><circle class="coal" cx="103" cy="104" r="2"/><circle class="coal" cx="110" cy="106" r="2"/><circle class="coal" cx="117" cy="104" r="2"/><circle class="coal" cx="123" cy="100" r="2"/></g>
+      <g class="part" id="p-nose"><path class="carrot" d="M110 89 L141 95 L110 99 Z"/></g>
+      <g class="part" id="p-scarf"><path class="scarf" d="M82 113 C 98 121, 122 121, 138 113 L 139 124 C 122 132, 98 132, 81 124 Z"/><path class="scarf" d="M122 124 L132 150 L120 152 L113 126 Z"/></g>
+      <g class="part" id="p-hat"><path class="hat" d="M78 64 C 96 61, 124 61, 142 64 L142 70 C 124 67, 96 67, 78 70 Z"/><path class="hat" d="M90 65 L93 28 L127 28 L130 65 Z"/><path class="band" d="M91 55 L129 55 L130 63 L90 63 Z"/></g>
+    </svg>
+    <div class="word" id="word" aria-live="polite"></div>
+    <p class="clue" id="clue"></p>
+    <p class="tries" id="tries"></p>
+  </div>
+
+  <form class="setter" id="setter" hidden autocomplete="off">
+    <label for="word-input" id="set-title">Type a secret word</label>
+    <input type="text" id="word-input" class="secret" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" aria-describedby="set-err">
+    <label class="show"><input type="checkbox" id="show-word"> Show my word</label>
+    <label for="clue-input">Clue (you can leave this empty)</label>
+    <input type="text" id="clue-input" maxlength="40" autocomplete="off" placeholder="For example: an animal">
+    <p class="err" id="set-err" role="alert"></p>
+    <div class="row">
+      <button class="btn go" type="submit">Start guessing</button>
+      <button class="btn" type="button" id="pick">Pick a word for me</button>
+    </div>
+  </form>
+
+  <div class="keys" id="keys" role="group" aria-label="Letters"></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Who picks the word">
+      <button id="mode-2p" type="button" aria-pressed="false">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="true">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level">
+      <div class="seg" role="group" aria-label="Word level">
+        <button id="lvl-easy" type="button" aria-pressed="true">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="false">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Guess the secret word one letter at a time. Every wrong letter melts a piece of the snowman, and you can miss 7 times. Find every letter to save the snowman! Against the computer, it picks the word. With 2 players, one player types a word while the other looks away, then you swap.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const STORE = 'snowman-game-v1';
+  const PARTS = ['p-hat', 'p-arm2', 'p-arm1', 'p-scarf', 'p-nose', 'p-head', 'p-body'];   // the order they melt
+  const MELT = new Set(['p-head', 'p-body']);   // these melt; the rest tumble off
+  const NAME = { b: 'Blue', r: 'Red' };
+  const other = p => p === 'b' ? 'r' : 'b';
+  const NOTES = {
+    easy: 'Easy: short words, with a clue.',
+    medium: 'Medium: longer words, with a clue.',
+    hard: 'Hard: long words. The clue shows after 4 misses.'
+  };
+  // Word lists: "word:clue" pairs, all things children know.
+  const LIST = {
+    easy: 'cat:An animal|dog:An animal|pig:An animal|cow:An animal|hen:A bird|owl:A bird|bee:A bug|ant:A bug|fox:An animal|bat:An animal|duck:A bird|frog:An animal|fish:An animal|bear:An animal|lion:An animal|goat:An animal|crab:A sea animal|bird:An animal|sun:In the sky|moon:In the sky|star:In the sky|rain:Weather|snow:Weather|wind:Weather|tree:Nature|leaf:Nature|rock:Nature|egg:Food|jam:Food|pie:Food|cake:Food|milk:A drink|corn:Food|pear:A fruit|plum:A fruit|bus:Goes on the road|car:Goes on the road|ship:Goes on the sea|boat:Goes on the water|bike:You ride it|hat:Something you wear|sock:Something you wear|shoe:Something you wear|coat:Something you wear|bed:In the house|cup:In the kitchen|door:In the house|lamp:In the house|book:You read it|ball:A toy|kite:A toy|doll:A toy|drum:Music|bell:It rings',
+    medium: 'apple:A fruit|grape:A fruit|lemon:A fruit|peach:A fruit|mango:A fruit|melon:A fruit|banana:A fruit|cherry:A fruit|orange:A fruit|tiger:An animal|zebra:An animal|horse:An animal|mouse:An animal|sheep:An animal|snake:An animal|whale:A sea animal|shark:A sea animal|camel:An animal|panda:An animal|koala:An animal|monkey:An animal|rabbit:An animal|turtle:An animal|parrot:A bird|spider:A bug|donkey:An animal|bread:Food|pizza:Food|pasta:Food|honey:Food|cookie:A treat|carrot:A vegetable|potato:A vegetable|onion:A vegetable|house:A building|castle:A building|chair:In the house|table:In the house|clock:It tells the time|spoon:In the kitchen|pillow:On the bed|window:In the house|train:Goes on tracks|truck:Goes on the road|plane:Flies in the sky|rocket:Goes to space|cloud:In the sky|planet:In space|comet:In space|river:Nature|beach:By the sea|flower:Nature|forest:Nature|garden:Outside|school:A place|pencil:For school|crayon:For drawing|paper:For drawing|robot:A toy|puzzle:A game|guitar:Music|piano:Music|pirate:In stories|dragon:In stories|wizard:In stories|queen:In stories|jacket:Something you wear|gloves:Something you wear|boots:Something you wear|scarf:Something you wear',
+    hard: 'elephant:An animal|giraffe:An animal|kangaroo:An animal|penguin:A bird|dolphin:A sea animal|octopus:A sea animal|squirrel:An animal|hedgehog:An animal|crocodile:An animal|butterfly:A bug|flamingo:A bird|dinosaur:From long ago|tortoise:An animal|pineapple:A fruit|strawberry:A fruit|blueberry:A fruit|watermelon:A fruit|sandwich:Food|pancakes:Food|chocolate:A treat|spaghetti:Food|broccoli:A vegetable|cucumber:A vegetable|pumpkin:A vegetable|rainbow:In the sky|thunder:Weather|snowflake:Weather|tornado:Weather|mountain:Nature|volcano:Nature|waterfall:Nature|island:Nature|umbrella:For rainy days|backpack:For school|notebook:For school|scissors:For cutting|computer:A machine|telephone:A machine|blanket:On the bed|kitchen:In the house|bathtub:In the house|bicycle:You ride it|tractor:On the farm|airplane:Flies in the sky|submarine:Goes under the sea|helicopter:Flies in the sky|astronaut:Goes to space|spaceship:Goes to space|treasure:Pirates hunt for it|princess:In stories|unicorn:In stories|monster:In stories|trumpet:Music|birthday:A party|balloons:A party|playground:A place to play|hospital:A place|library:A place with books|sweater:Something you wear|pajamas:Something you wear'
+  };
+  const WORDS = {};
+  for (const lv in LIST) WORDS[lv] = LIST[lv].split('|').map(x => { const [w, c] = x.split(':'); return { word: w.toUpperCase(), clue: c }; });
+
+  const mainEl = document.querySelector('main'), statusEl = $('status'), boardEl = $('board'), svg = $('snowman');
+  let S, statusKey = '', round = 0, endedAt = 0, flash = '', erasing = false, shownMisses = 0, wordKey = '';
+  const blankScore = () => ({ b: 0, r: 0 });
+  const scoreKey = () => S.mode === 'cpu' ? S.level : '2p';
+  const score = () => S.scores[scoreKey()];
+  const setter = () => other(S.guesser);
+  const misses = () => S.guessed.filter(L => !S.word.includes(L)).length;
+  const solved = () => [...S.word].every(L => S.guessed.includes(L));
+  const save = () => K.store.save(STORE, S);
+
+  // On-screen letters, A to Z.
+  const keys = {};
+  for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'key'; b.textContent = L;
+    b.addEventListener('click', () => guess(L));
+    $('keys').appendChild(b);
+    keys[L] = b;
+  }
+
+  // ---- Playing ----
+  function guess(L) {
+    if (erasing || S.phase !== 'guess' || S.guessed.includes(L)) return;
+    S.guessed.push(L);
+    const hits = [...S.word].filter(c => c === L).length;
+    if (hits) { K.sfx('right'); flash = hits > 1 ? `Yes! There are ${hits} ${L}’s.` : `Yes! There is one ${L}.`; }
+    else { K.sfx('melt'); flash = `No ${L}.`; }
+    if (solved()) return finish(S.guesser);
+    if (misses() >= PARTS.length) return finish(setter());
+    render(); save();
+  }
+
+  function finish(p) {
+    S.phase = 'over'; S.winner = p; flash = '';
+    score()[p]++;
+    endedAt = Date.now();
+    render(); save();
+    K.replay($('n-' + p), 'bump');
+    if (p === S.guesser) { K.sfx('win'); K.confetti(boardEl); svg.classList.add('saved'); }
+    else K.sfx('lose');
+  }
+
+  function pickWord(level) { return K.rand(WORDS[level]); }
+
+  // Start the next word. With 2 players the guesser and the word-picker swap each round.
+  function nextRound(swap) {
+    if (erasing) return;
+    const go = () => {
+      round++;
+      if (S.mode === 'cpu') S.guesser = 'b';
+      else if (swap) S.guesser = other(S.guesser);
+      S.guessed = []; S.winner = null; flash = '';
+      if (S.mode === 'cpu') { const w = pickWord(S.level); S.word = w.word; S.clue = w.clue; S.phase = 'guess'; }
+      else { S.word = ''; S.clue = ''; S.phase = 'set'; }
+      render(true); save();
+      if (S.phase === 'set') setTimeout(() => $('word-input').focus(), 50);
+    };
+    if (S.phase !== 'set' && !K.reduceMotion()) {
+      erasing = true;
+      mainEl.classList.add('erasing');
+      setTimeout(() => { erasing = false; mainEl.classList.remove('erasing'); go(); }, 350);
+    } else go();
+  }
+
+  // ---- Drawing ----
+  function renderSnowman(fresh) {
+    const m = S.phase === 'set' ? 0 : misses();
+    svg.style.setProperty('--m', m);
+    if (fresh) svg.classList.remove('saved');
+    if (fresh) {   // rebuild the snowman piece by piece
+      PARTS.forEach(id => $(id).classList.remove('gone', 'tumble', 'melt', 'back'));
+      void svg.getBoundingClientRect();
+    }
+    PARTS.forEach((id, k) => {
+      const el = $(id), gone = k < m;
+      if (fresh) {
+        if (gone) el.classList.add('gone');
+        else { el.classList.add('back'); el.style.setProperty('--k', PARTS.length - 1 - k); }
+      } else if (gone && !el.classList.contains('gone')) {
+        el.classList.remove('back');
+        el.classList.add('gone', MELT.has(id) ? 'melt' : 'tumble');
+      }
+    });
+    shownMisses = m;
+  }
+
+  function renderWord(fresh) {
+    const box = $('word');
+    const key = S.word + '|' + round;
+    if (fresh || key !== wordKey) {
+      wordKey = key;
+      box.style.setProperty('--len', Math.max(S.word.length, 4));
+      box.innerHTML = [...S.word].map(() => '<span class="slot"></span>').join('');
+    }
+    const lost = S.phase === 'over' && S.winner !== S.guesser;
+    [...S.word].forEach((L, i) => {
+      const slot = box.children[i];
+      const show = S.guessed.includes(L) ? 'hit' : lost ? 'missed' : '';
+      if (slot.dataset.show === show) return;
+      slot.dataset.show = show;
+      slot.innerHTML = show ? `<span class="ch${show === 'missed' ? ' missed' : ''}">${L}</span>` : '';
+    });
+    box.setAttribute('aria-label', S.phase === 'set' ? '' : `The word: ${[...S.word].map(L => S.guessed.includes(L) || lost ? L : 'blank').join(', ')}`);
+    const m = misses(), cpu = S.mode === 'cpu';
+    let clue = '';
+    if (S.phase !== 'set' && S.clue) {
+      if (cpu && S.level === 'hard' && m < 4 && S.phase === 'guess') clue = '';
+      else clue = `Clue: <b>${S.clue.replace(/[<>&]/g, '')}</b>`;
+    }
+    $('clue').innerHTML = clue;
+    const left = PARTS.length - m;
+    $('tries').textContent = S.phase === 'guess' ? (left === 1 ? 'Last try!' : `${left} tries left`) : '';
+  }
+
+  function renderKeys() {
+    const on = S.phase === 'guess' && !erasing;
+    for (const L in keys) {
+      const k = keys[L], used = S.guessed.includes(L), right = used && S.word.includes(L);
+      k.classList.toggle('right', right);
+      k.classList.toggle('wrong', used && !right);
+      k.disabled = !on || used;
+      k.setAttribute('aria-label', `${L}${used ? (right ? ', in the word' : ', not in the word') : ''}`);
+    }
+    $('keys').hidden = S.phase === 'set';
+    $('setter').hidden = S.phase !== 'set';
+    boardEl.classList.toggle('over', S.phase === 'over');
+  }
+
+  function renderStatus() {
+    const cpu = S.mode === 'cpu', g = S.guesser, st = setter();
+    const key = [S.phase, g, S.winner, S.mode, round].join('|');
+    const big = (p, cls) => `<span class="big ${cls}">${K.disc(p)}</span>`;
+    if (key !== statusKey) {
+      statusKey = key;
+      let html;
+      if (S.phase === 'set') html = big(st, 'pop bob') + `<span class="say">${NAME[st]} picks a word</span>`;
+      else if (S.phase === 'guess') html = big(g, 'pop bob') + `<span class="say">${cpu ? 'Guess the word!' : NAME[g] + ' guesses'}</span>`;
+      else {
+        const saved = S.winner === g;
+        html = big(S.winner, cpu && !saved ? 'spin' : 'jump party') + `<mark>${cpu ? (saved ? 'You win!' : 'Computer wins!') : NAME[S.winner] + ' wins!'}</mark>`;
+      }
+      statusEl.innerHTML = html + `<span class="next${S.phase === 'over' ? ' tap' : ''}"></span>`;
+    }
+    let note;
+    if (S.phase === 'set') note = `${NAME[g]}, no peeking!`;
+    else if (S.phase === 'over') note = (S.winner === g ? 'The snowman is saved!' : 'The snowman melted.') + ' Tap it to play again.';
+    else note = flash || (S.guessed.length ? '' : 'Tap a letter to guess.');
+    statusEl.querySelector('.next').textContent = note;
+    $('set-title').textContent = `${NAME[st]}, type a secret word for ${NAME[g]}`;
+  }
+
+  function renderScores() {
+    const cpu = S.mode === 'cpu', sc = score();
+    $('lbl-b').textContent = cpu ? 'You' : 'Blue';
+    $('lbl-r').textContent = cpu ? 'Computer' : 'Red';
+    $('n-b').textContent = sc.b; $('n-r').textContent = sc.r;
+    $('score-b').classList.toggle('turn', S.phase === 'guess' && S.guesser === 'b');
+    $('score-r').classList.toggle('turn', S.phase === 'guess' && S.guesser === 'r');
+  }
+
+  function renderControls() {
+    const cpu = S.mode === 'cpu';
+    $('mode-2p').setAttribute('aria-pressed', String(!cpu));
+    $('mode-cpu').setAttribute('aria-pressed', String(cpu));
+    $('level').hidden = !cpu;
+    for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).setAttribute('aria-pressed', String(S.level === l));
+    $('level-note').textContent = NOTES[S.level];
+  }
+
+  function render(fresh) { renderSnowman(fresh); renderWord(fresh); renderKeys(); renderStatus(); renderScores(); renderControls(); }
+
+  // ---- Controls ----
+  $('setter').addEventListener('submit', e => {
+    e.preventDefault();
+    const w = $('word-input').value.replace(/\s+/g, '').toUpperCase();
+    if (!/^[A-Z]{2,12}$/.test(w)) { $('set-err').textContent = 'Use letters only: from 2 to 12 of them, with no spaces.'; K.sfx('nope'); return; }
+    S.word = w; S.clue = $('clue-input').value.trim().slice(0, 40);
+    startGuessing();
+  });
+  $('pick').addEventListener('click', () => { const w = pickWord('medium'); S.word = w.word; S.clue = w.clue; startGuessing(); });
+  function startGuessing() {
+    $('word-input').value = ''; $('clue-input').value = ''; $('set-err').textContent = ''; $('show-word').checked = false; $('word-input').classList.add('secret');
+    S.phase = 'guess'; S.guessed = []; flash = '';
+    K.sfx('pick');
+    render(); save();
+  }
+  $('show-word').addEventListener('change', e => $('word-input').classList.toggle('secret', !e.target.checked));
+  boardEl.addEventListener('click', () => { if (S.phase === 'over' && Date.now() - endedAt > 800) nextRound(true); });
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input, textarea, select'))) return;
+    const L = e.key.length === 1 ? e.key.toUpperCase() : '';
+    const onButton = e.target.closest && e.target.closest('button');   // Enter or Space on a button already presses it
+    if (S.phase === 'guess' && /^[A-Z]$/.test(L)) guess(L);
+    else if (S.phase === 'over' && !onButton && (e.key === 'Enter' || e.key === ' ') && Date.now() - endedAt > 800) { e.preventDefault(); nextRound(true); }
+  });
+  const dropScores = () => { for (const id of ['n-b', 'n-r']) K.replay($(id), 'drop'); };
+  $('mode-2p').addEventListener('click', () => { if (S.mode === '2p') return; S.mode = '2p'; S.guesser = 'b'; renderControls(); renderScores(); dropScores(); nextRound(false); });
+  $('mode-cpu').addEventListener('click', () => { if (S.mode === 'cpu') return; S.mode = 'cpu'; S.guesser = 'b'; renderControls(); renderScores(); dropScores(); nextRound(false); });
+  for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => {
+    if (S.level === l) return;
+    S.level = l; renderControls(); renderScores(); dropScores(); K.replay($('level-note'), 'swap');
+    nextRound(false);
+  });
+  $('reset').addEventListener('click', () => { S.scores[scoreKey()] = blankScore(); renderScores(); dropScores(); save(); nextRound(false); });
+  K.bindSound($('sound'));
+
+  function normalize(d) {
+    const s = { mode: 'cpu', level: 'easy', guesser: 'b', phase: 'guess', word: '', clue: '', guessed: [], winner: null,
+      scores: { '2p': blankScore(), easy: blankScore(), medium: blankScore(), hard: blankScore() } };
+    const fresh = () => { const w = pickWord(s.level); s.word = w.word; s.clue = w.clue; s.phase = 'guess'; s.guessed = []; s.winner = null; s.guesser = 'b'; };
+    if (!d || typeof d !== 'object') { fresh(); return s; }
+    const P = v => v === 'b' || v === 'r' ? v : null;
+    if (d.mode === '2p') s.mode = '2p';
+    if (NOTES[d.level]) s.level = d.level;
+    for (const k of Object.keys(s.scores)) { const v = d.scores && d.scores[k]; if (v) s.scores[k] = { b: +v.b || 0, r: +v.r || 0 }; }
+    if (P(d.guesser)) s.guesser = s.mode === 'cpu' ? 'b' : d.guesser;
+    const okWord = typeof d.word === 'string' && /^[A-Z]{2,12}$/.test(d.word);
+    if (d.phase === 'set' && s.mode === '2p') { s.phase = 'set'; return s; }
+    if ((d.phase === 'guess' || d.phase === 'over') && okWord && Array.isArray(d.guessed)) {
+      s.phase = d.phase; s.word = d.word; s.clue = typeof d.clue === 'string' ? d.clue.slice(0, 40) : '';
+      s.guessed = [...new Set(d.guessed.filter(L => typeof L === 'string' && /^[A-Z]$/.test(L)))];
+      s.winner = s.phase === 'over' ? P(d.winner) : null;
+      if (s.phase === 'over' && !s.winner) fresh();
+      return s;
+    }
+    if (s.mode === '2p') s.phase = 'set'; else fresh();
+    return s;
+  }
+
+  S = normalize(K.store.load(STORE));
+  if (S.phase === 'over') endedAt = Date.now() - 1000;
+  render(true); save();
+})();
+</script>

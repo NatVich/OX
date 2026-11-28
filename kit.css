@@ -13,6 +13,8 @@
   --gold: #f5c542;   /* king's crown */
   --gold-edge: #7a5a00;
   --leaf: #2f8a4c;    /* green for drawings */
+  --snow: #ffffff;
+  --carrot: #ef7d1a;
   --font-hand: "Gochi Hand", "Comic Sans MS", "Segoe Print", cursive;
   --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
   --spring: cubic-bezier(.3, 1.6, .5, 1);
@@ -20,13 +22,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --paper: #14202e; --card: #1b2a3b; --grid: #22344a; --ink: #e6edf5; --muted: #93a4b8;
-    --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; --gold: #ffd65a; --gold-edge: #6b4f00; --leaf: #7fd39a;
+    --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; --gold: #ffd65a; --gold-edge: #6b4f00; --leaf: #7fd39a; --snow: #e3ecf5; --carrot: #ff9a45;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --paper: #14202e; --card: #1b2a3b; --grid: #22344a; --ink: #e6edf5; --muted: #93a4b8;
-  --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; --gold: #ffd65a; --gold-edge: #6b4f00; --leaf: #7fd39a;
+  --x: #8fb2ff; --o: #ff8a8f; --hl: #5c4f12; --line: #c3d0de; --gold: #ffd65a; --gold-edge: #6b4f00; --leaf: #7fd39a; --snow: #e3ecf5; --carrot: #ff9a45;
   color-scheme: dark;
 }
 [hidden] { display: none !important; }
@@ -66,6 +68,7 @@ h1 span:nth-child(3) { animation-delay: .24s; }
 .score .n.bump { animation: bump .6s var(--spring) .35s both; }
 .score .n.drop { animation: drop .45s var(--spring) both; }
 .score .sb { color: var(--x); } .score .sr { color: var(--o); } .score .sd { color: var(--muted); }
+.score.duo { grid-template-columns: repeat(2, 1fr); }   /* games with no draws */
 
 /* Message area: a big piece shows who starts, whose turn it is, and who won */
 .status { font-family: var(--font-hand); font-size: 2rem; line-height: 1.1; min-height: 7rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 4px 12px; text-align: center; }
