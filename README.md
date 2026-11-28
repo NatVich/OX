@@ -1,12 +1,13 @@
 # Paper Games
 
-Nine kid-friendly classic games, hand-drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.
+Ten kid-friendly games, hand-drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.
 
 Play online: https://natvich.github.io/OX/
 
 | Page | Game |
 |---|---|
 | `index.html` | Home page that lists the games |
+| `drawing.html` | What Am I Drawing?: a pencil draws a picture piece by piece; guess it in 7, 5 or 3 turns |
 | `ox.html` | X & O (tic-tac-toe): three in a row on a 3 × 3 board |
 | `four-in-a-row.html` | Four in a Row: drop discs into a 7 × 6 board and line up four |
 | `checkers.html` | Checkers: 8 × 8 board with required jumps, multi-jumps and kings |
@@ -35,6 +36,7 @@ Play online: https://natvich.github.io/OX/
 - **Memory:** 8 pairs. Finding a pair gives you another turn. The computer only knows cards it has seen, and how many it remembers depends on the level.
 - **Sea Battle:** each side has ships of 4, 3, 3 and 2 squares that never touch. Players take turns firing one shot. When a ship sinks, the water around it is marked. In a 2-player game both fleets stay hidden so you can share one screen.
 - **Snowman:** you can miss 7 times. Against the computer, it picks the word (Easy: 3 to 4 letters, Medium: 5 to 6, Hard: 6 to 10 with the clue held back until 4 misses). With 2 players, one types a secret word and the other guesses, then you swap.
+- **What Am I Drawing?:** 26 pictures, each drawn in 7 pieces from vague to obvious. After each piece you pick from 8 words or ask to see more. Easy gives 7 turns, Medium 5, Hard 3. Against the computer, guess before your turns run out; with 2 players, take turns guessing and the first right answer wins (nobody right is a draw).
 - **Snakes and Ladders:** you need the exact roll to land on 100; if the roll is too big, you stay where you are.
 
 ## Play locally

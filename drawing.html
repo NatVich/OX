@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What Am I Drawing?</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* A pencil draws a picture one piece at a time on a taped-down sheet. Guess what it is before your turns run out. */
+.sheet {
+  position: relative; width: min(100%, 340px); margin: 6px auto 0; aspect-ratio: 1; box-sizing: border-box;
+  background: var(--card); border-radius: 4px; transform: rotate(-.8deg);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 25%, transparent), 0 14px 26px -18px rgba(0, 0, 0, .55);
+}
+.sheet::before { content: ""; position: absolute; top: -10px; left: 50%; width: 90px; height: 22px; transform: translateX(-50%) rotate(2deg); background: color-mix(in srgb, var(--hl) 75%, transparent); opacity: .9; }
+.sheet.over { cursor: pointer; }
+.sheet.done { animation: cheer .7s var(--spring) .3s; }
+.art { position: absolute; inset: 6%; width: 88%; height: 88%; overflow: visible; }
+.art path { fill: none; stroke: var(--line); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.art path.r { stroke: var(--o); } .art path.b { stroke: var(--x); } .art path.o { stroke: var(--carrot); }
+.art path.l { stroke: var(--leaf); } .art path.y { stroke: var(--gold); stroke-width: 6; } .art path.w { stroke: var(--gold-edge); }
+.art path.m { stroke: var(--muted); stroke-width: 3.5; }
+.art path.quick { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink .35s ease-out forwards; animation-delay: calc(var(--q, 0) * .18s); }
+.pencil { display: none; }
+.pencil .wood { fill: #f2d3a2; stroke: var(--line); stroke-width: 1.5; }
+.pencil .body { fill: var(--gold); stroke: var(--line); stroke-width: 1.5; }
+.pencil .eraser { fill: var(--o); stroke: var(--line); stroke-width: 1.5; }
+.pencil .lead { fill: var(--line); }
+main.erasing .art path { opacity: 0; transition: opacity .3s; }
+.pips { display: flex; justify-content: center; gap: 8px; min-height: 14px; }
+.pips span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); box-sizing: border-box; transition: background-color .3s; }
+.pips span.used { background: var(--line); }
+.pips span.now { background: var(--hl); animation: pulse 1.2s ease-in-out infinite; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 480px) { .choices { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.choice {
+  font: 700 1.05rem var(--font-body); min-height: 3rem; padding: 6px 8px; border-radius: 12px; border: 2px solid var(--line);
+  background: var(--card); color: var(--ink); cursor: pointer; transition: transform .1s, background-color .2s;
+}
+.choice:active { transform: scale(.95); }
+.choice:focus-visible { outline: 3px solid var(--x); outline-offset: 2px; }
+.choice[aria-disabled="true"] { cursor: default; }
+.choice.wrong { color: var(--muted); background: transparent; border-color: color-mix(in srgb, var(--line) 28%, transparent); text-decoration: line-through; text-decoration-color: var(--o); text-decoration-thickness: 3px; }
+.choice.answer { background: color-mix(in srgb, var(--gold) 55%, var(--card)); border-color: var(--gold-edge); animation: cheer .6s var(--spring) .2s; }
+.choice.nope { animation: nope .4s ease-in-out; }
+.morebar { display: flex; justify-content: center; }
+.btn.more { font-size: 1rem; padding: 10px 22px; }
+.btn.more[aria-disabled="true"] { opacity: .5; cursor: default; }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>What</span> <span>Am I</span> <span>Drawing?</span></h1>
+  </div>
+
+  <div class="score" id="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sd" id="score-d"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="sheet" id="board" role="img" aria-label="A drawing">
+    <svg class="art" id="art" viewBox="0 0 200 200" aria-hidden="true">
+      <g id="parts"></g>
+      <g class="pencil" id="pencil"><path class="body" d="M7 -15 L37 -45 L45 -37 L15 -7 Z"/><path class="eraser" d="M37 -45 L42 -50 L50 -42 L45 -37 Z"/><path class="wood" d="M0 0 L7 -15 L15 -7 Z"/><path class="lead" d="M0 0 L2.5 -5.5 L5.5 -2.5 Z"/></g>
+    </svg>
+  </div>
+  <div class="pips" id="pips" aria-hidden="true"></div>
+
+  <div class="choices" id="choices" role="group" aria-label="What is it?"></div>
+  <div class="morebar"><button class="btn more" id="more" type="button">Draw more</button></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Who plays">
+      <button id="mode-2p" type="button" aria-pressed="false">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="true">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level">
+      <div class="seg" role="group" aria-label="How many turns">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">The pencil draws a picture one piece at a time. After each piece, pick the word for what the finished drawing will be, or tap Draw more to see another piece. You get 7 turns on Easy, 5 on Medium and 3 on Hard. Against the computer, guess before your turns run out. With 2 players, take turns guessing the same drawing: the first to get it right wins.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const STORE = 'drawing-game-v1';
+  const TURNS = { easy: 7, medium: 5, hard: 3 };
+  const NOTES = { easy: 'Easy: 7 turns to guess.', medium: 'Medium: 5 turns to guess.', hard: 'Hard: only 3 turns to guess.' };
+  const NAME = { b: 'Blue', r: 'Red' };
+  const other = p => p === 'b' ? 'r' : 'b';
+
+  // ---- The pictures: 25 drawings, each in 7 pieces from vague to obvious ----
+  const O = (x, y, r) => `M${x - r} ${y} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0`;
+  const E = (x, y, rx, ry) => `M${x - rx} ${y} a${rx} ${ry} 0 1 0 ${2 * rx} 0 a${rx} ${ry} 0 1 0 ${-2 * rx} 0`;
+  const L = (...p) => 'M' + p.map(q => q.join(' ')).join(' L');
+  const Z = (...p) => L(...p) + ' Z';
+  const petals = ks => ks.map(k => { const a = k * Math.PI / 3; return O(+(100 + 24 * Math.sin(a)).toFixed(1), +(88 - 24 * Math.cos(a)).toFixed(1), 12); }).join(' ');
+  // Each piece: [path, color]  (r red, b blue, o orange, l green, y yellow, w brown, m grey; none = pencil)
+  const PICS = [
+    { name: 'House', a: 'a house', parts: [[Z([50, 95], [150, 95], [150, 170], [50, 170])], [L([40, 102], [100, 45], [160, 102]), 'r'], [L([88, 170], [88, 128], [112, 128], [112, 170]), 'w'], [Z([60, 108], [80, 108], [80, 126], [60, 126]) + ' ' + L([70, 108], [70, 126]) + ' ' + L([60, 117], [80, 117]), 'b'], [Z([120, 108], [140, 108], [140, 126], [120, 126]) + ' ' + L([130, 108], [130, 126]) + ' ' + L([120, 117], [140, 117]), 'b'], [L([124, 70], [124, 52], [138, 52], [138, 84])], ['M131 46 C 124 38, 140 32, 132 24 C 126 16, 142 12, 136 4', 'm']] },
+    { name: 'Tree', a: 'a tree', parts: [[L([91, 176], [94, 122]) + ' ' + L([109, 176], [106, 122]), 'w'], ['M94 122 C 60 128, 48 96, 66 82 C 56 58, 84 40, 100 50 C 114 36, 146 50, 136 74 C 156 86, 144 124, 106 122', 'l'], [L([20, 176], [180, 176])], ['M100 136 L86 112 M103 128 L118 110', 'w'], [O(80, 90, 6) + ' ' + O(118, 80, 6) + ' ' + O(104, 104, 6), 'r'], ['M40 176 L46 166 L52 176 M148 176 L154 166 L160 176', 'l'], [E(100, 152, 4, 6), 'w']] },
+    { name: 'Sun', a: 'the sun', parts: [[O(100, 100, 32), 'o'], ['M100 54 L100 34 M134 66 L148 52 M66 66 L52 52', 'o'], ['M146 100 L166 100 M54 100 L34 100', 'o'], ['M134 134 L148 148 M66 134 L52 148 M100 146 L100 166', 'o'], [O(89, 93, 3.5) + ' ' + O(111, 93, 3.5)], ['M86 108 Q100 122 114 108'], [O(80, 106, 4) + ' ' + O(120, 106, 4), 'r']] },
+    { name: 'Cat', a: 'a cat', parts: [[O(100, 100, 38)], ['M70 78 L72 44 L94 64'], ['M106 64 L128 44 L130 78'], [O(86, 96, 5) + ' ' + O(114, 96, 5), 'l'], ['M96 110 L104 110 L100 115 Z M100 115 Q93 124 86 118 M100 115 Q107 124 114 118', 'r'], ['M84 110 L54 104 M84 115 L54 120 M116 110 L146 104 M116 115 L146 120'], ['M76 134 Q70 176 100 178 Q130 176 124 134 M126 168 C 150 166, 162 146, 150 130']] },
+    { name: 'Dog', a: 'a dog', parts: [[E(100, 96, 34, 32)], ['M72 76 C 52 80, 50 114, 62 124 C 70 112, 72 96, 74 84 M128 76 C 148 80, 150 114, 138 124 C 130 112, 128 96, 126 84', 'w'], [O(88, 90, 4) + ' ' + O(112, 90, 4)], [E(100, 106, 8, 6)], ['M100 112 Q92 122 86 118 M100 112 Q108 122 114 118 M95 120 Q100 134 105 120', 'r'], ['M70 128 Q100 142 130 128 ' + O(100, 142, 5), 'b'], ['M76 136 Q72 178 100 178 Q128 178 124 136']] },
+    { name: 'Fish', a: 'a fish', parts: [['M40 100 C 60 64, 120 62, 146 100 C 120 138, 60 136, 40 100 Z', 'b'], ['M146 100 L172 78 L168 122 Z', 'b'], [O(66, 94, 5)], ['M88 72 Q100 52 116 72', 'b'], ['M80 84 Q90 100 80 116'], ['M100 92 Q106 98 100 104 M114 88 Q120 96 114 104 M114 104 Q120 112 114 118', 'b'], [O(30, 76, 5) + ' ' + O(22, 58, 4) + ' ' + O(30, 40, 3), 'm']] },
+    { name: 'Car', a: 'a car', parts: [['M28 140 L28 112 Q28 104 36 104 L166 104 Q174 104 174 112 L174 140 Z', 'r'], [O(62, 142, 16)], [O(140, 142, 16)], ['M58 104 L76 78 L130 78 L148 104', 'r'], ['M68 102 L80 84 L99 84 L99 102 Z M106 84 L126 84 L138 102 L106 102 Z', 'b'], ['M103 104 L103 136 M110 118 L118 118'], [E(167, 113, 4, 3), 'o']] },
+    { name: 'Train', a: 'a train', parts: [[Z([38, 150], [120, 150], [120, 112], [38, 112]), 'b'], [Z([120, 150], [165, 150], [165, 82], [120, 82]) + ' ' + L([114, 82], [171, 82]), 'r'], [O(60, 158, 11) + ' ' + O(98, 158, 11) + ' ' + O(146, 158, 11)], ['M58 112 L54 86 L74 86 L70 112'], [Z([132, 94], [154, 94], [154, 114], [132, 114]), 'b'], ['M64 78 C 58 66, 74 60, 70 50 C 66 40, 84 34, 80 24 ' + O(92, 30, 6), 'm'], [L([20, 172], [180, 172]) + ' M34 172 L34 180 M66 172 L66 180 M98 172 L98 180 M130 172 L130 180 M162 172 L162 180', 'w']] },
+    { name: 'Flower', a: 'a flower', parts: [['M100 182 C 96 150, 104 130, 100 108', 'l'], ['M100 152 C 80 140, 70 150, 66 162 C 80 164, 92 160, 100 152 Z', 'l'], [O(100, 88, 11), 'o'], [petals([0, 1, 2]), 'r'], [petals([3, 4, 5]), 'r'], ['M100 140 C 120 128, 130 138, 134 150 C 120 152, 108 148, 100 140 Z', 'l'], ['M50 182 L150 182 M62 182 L66 172 M136 182 L140 172', 'l']] },
+    { name: 'Apple', a: 'an apple', parts: [['M100 70 C 70 56, 44 80, 50 118 C 56 150, 80 168, 100 156', 'r'], ['M100 70 C 130 56, 156 80, 150 118 C 144 150, 120 168, 100 156', 'r'], ['M100 70 Q98 56 104 44', 'w'], ['M104 56 C 116 40, 136 42, 142 50 C 130 60, 114 62, 104 56 Z', 'l'], ['M70 92 Q66 104 70 116'], ['M110 55 L136 49', 'l'], ['M140 104 Q150 96 158 102 Q164 108 158 114 ' + O(155, 100, 1.5), 'l']] },
+    { name: 'Rocket', a: 'a rocket', parts: [['M80 150 L80 82 M120 82 L120 150 M80 150 L120 150'], ['M80 82 Q100 30 120 82', 'r'], [O(100, 104, 11), 'b'], ['M80 126 L58 156 L80 150', 'r'], ['M120 126 L142 156 L120 150', 'r'], ['M88 152 Q92 176 100 188 Q108 176 112 152', 'o'], ['M40 50 L40 62 M34 56 L46 56 M160 40 L160 52 M154 46 L166 46 M152 116 L152 126 M147 121 L157 121', 'y']] },
+    { name: 'Boat', a: 'a boat', parts: [['M40 140 L160 140 L140 166 L60 166 Z', 'w'], [L([100, 140], [100, 40])], ['M104 46 L104 132 L150 132 Z', 'r'], ['M96 60 L96 132 L58 132 Z', 'b'], ['M16 178 Q31 170 46 178 Q61 186 76 178 Q91 170 106 178 Q121 186 136 178 Q151 170 166 178 Q176 184 186 178', 'b'], ['M100 40 L118 46 L100 52', 'r'], ['M30 192 Q45 184 60 192 Q75 200 90 192 Q105 184 120 192 Q135 200 150 192', 'b']] },
+    { name: 'Umbrella', a: 'an umbrella', parts: [['M30 100 Q100 20 170 100', 'r'], ['M30 100 Q47 88 65 100 Q82 88 100 100 Q117 88 135 100 Q152 88 170 100', 'r'], [L([100, 100], [100, 160])], ['M100 160 Q100 176 88 176 Q78 176 78 166'], ['M100 50 Q82 70 65 100 M100 50 Q118 70 135 100', 'r'], ['M40 128 Q36 136 40 140 Q44 136 40 128 M156 124 Q152 132 156 136 Q160 132 156 124', 'b'], ['M56 156 Q52 164 56 168 Q60 164 56 156 M146 160 Q142 168 146 172 Q150 168 146 160', 'b']] },
+    { name: 'Ice cream', a: 'an ice cream', parts: [['M70 100 L100 180 L130 100', 'o'], ['M66 100 C 60 70, 140 70, 134 100', 'r'], ['M78 116 L112 150 M84 138 L102 154 M122 116 L88 150 M116 138 L98 154', 'w'], ['M76 78 C 70 48, 130 48, 124 78', 'b'], ['M80 100 Q82 114 86 104 M114 100 Q117 116 121 104', 'r'], [O(100, 42, 7) + ' M100 35 Q104 24 112 22', 'r'], ['M88 64 L92 61 M106 58 L110 62 M96 70 L100 68 M114 70 L118 72', 'y']] },
+    { name: 'Cake', a: 'a cake', parts: [[Z([50, 122], [150, 122], [150, 160], [50, 160])], [Z([64, 92], [136, 92], [136, 122], [64, 122])], [E(100, 164, 64, 8), 'm'], ['M64 100 Q72 108 80 100 Q88 108 96 100 Q104 108 112 100 Q120 108 128 100 Q132 104 136 100', 'r'], [Z([96, 92], [104, 92], [104, 66], [96, 66]), 'b'], ['M100 60 Q92 50 100 38 Q108 50 100 60 Z', 'o'], [O(66, 142, 3) + ' ' + O(84, 142, 3) + ' ' + O(102, 142, 3) + ' ' + O(120, 142, 3) + ' ' + O(138, 142, 3), 'y']] },
+    { name: 'Balloon', a: 'a balloon', parts: [[E(100, 80, 34, 42), 'r'], ['M96 122 L100 128 L104 122 Z', 'r'], ['M78 64 Q80 50 92 46'], ['M100 128 C 90 146, 110 160, 98 184'], ['M98 160 L88 154 L88 166 Z M98 160 L108 154 L108 166 Z', 'b'], ['M140 172 C 132 172, 132 160, 142 160 C 144 150, 160 150, 162 160 C 172 160, 172 172, 162 172 Z', 'm'], ['M28 42 Q36 34 44 42 Q52 34 60 42']] },
+    { name: 'Butterfly', a: 'a butterfly', parts: [[L([100, 72], [100, 142]) + ' ' + O(100, 64, 7)], ['M100 82 C 70 40, 30 50, 40 90 C 50 104, 80 100, 100 98', 'b'], ['M100 82 C 130 40, 170 50, 160 90 C 150 104, 120 100, 100 98', 'b'], ['M100 106 C 70 106, 50 130, 66 146 C 80 156, 96 138, 100 120', 'r'], ['M100 106 C 130 106, 150 130, 134 146 C 120 156, 104 138, 100 120', 'r'], ['M97 58 Q88 38 80 36 M103 58 Q112 38 120 36'], [O(66, 78, 6) + ' ' + O(134, 78, 6) + ' ' + O(78, 130, 4) + ' ' + O(122, 130, 4), 'y']] },
+    { name: 'Bird', a: 'a bird', parts: [[E(96, 112, 40, 26), 'b'], [O(136, 88, 16), 'b'], ['M56 106 L30 94 L36 114 L56 118', 'b'], ['M70 106 Q90 86 112 106 Q92 114 70 106'], ['M150 84 L166 90 L150 96', 'o'], [O(139, 84, 3)], ['M90 136 L86 152 M104 136 L108 152 M36 154 L172 152', 'w']] },
+    { name: 'Snail', a: 'a snail', parts: [['M120 140 C 160 140, 164 80, 120 76 C 84 74, 80 120, 112 120 C 132 120, 134 96, 116 96 C 106 96, 106 110, 114 110', 'o'], ['M74 142 L152 142 Q168 148 154 156 L64 156 C 50 154, 46 140, 50 126 C 53 114, 70 113, 72 126 L74 142', 'l'], ['M56 118 L48 96 M67 117 L71 95', 'l'], [O(48, 93, 4) + ' ' + O(71, 92, 4)], ['M55 134 Q60 138 65 134'], [L([16, 162], [184, 162])], ['M156 158 Q170 154 182 158', 'm']] },
+    { name: 'Turtle', a: 'a turtle', parts: [['M50 132 Q100 50 150 132', 'l'], [L([44, 132], [156, 132])], ['M150 120 Q172 104 182 118 Q178 134 156 130', 'l'], ['M128 132 L132 150 L144 150 L140 132', 'l'], ['M60 132 L56 150 L68 150 L72 132', 'l'], ['M76 100 L100 114 L124 100 M100 114 L100 130 M66 118 L100 114 L134 118', 'w'], [O(171, 114, 2.5) + ' M44 132 L30 138 L44 138']] },
+    { name: 'Clock', a: 'a clock', parts: [[O(100, 108, 52)], ['M100 62 L100 72 M146 108 L136 108 M100 154 L100 144 M54 108 L64 108'], ['M100 108 L100 80'], ['M100 108 L126 118', 'r'], [O(100, 108, 3)], ['M54 68 C 48 50, 62 40, 78 48 Z M146 68 C 152 50, 138 40, 122 48 Z', 'o'], ['M70 152 L60 170 M130 152 L140 170']] },
+    { name: 'Cup', a: 'a cup', parts: [['M60 80 L64 160 Q66 170 76 170 L124 170 Q134 170 136 160 L140 80', 'b'], [E(100, 80, 40, 8), 'b'], ['M139 96 C 168 96, 168 142, 136 140', 'b'], [E(100, 176, 58, 8)], ['M84 64 C 76 54, 92 46, 84 34', 'm'], ['M112 64 C 104 54, 120 46, 112 34', 'm'], ['M100 134 C 86 124, 88 108, 100 116 C 112 108, 114 124, 100 134 Z', 'r']] },
+    { name: 'Kite', a: 'a kite', parts: [['M100 30 L140 80 L100 140 L60 80 Z', 'r'], ['M100 30 L100 140 M60 80 L140 80'], ['M100 140 C 90 156, 110 166, 98 184'], ['M96 156 L86 150 L88 162 Z M101 172 L111 166 L111 178 Z', 'b'], ['M100 82 Q150 120 178 192', 'm'], ['M30 52 C 22 52, 22 40, 32 40 C 34 30, 50 30, 52 40 C 62 40, 62 52, 52 52 Z', 'm'], ['M150 30 Q156 24 162 30 Q168 24 174 30']] },
+    { name: 'Pizza', a: 'a pizza', parts: [['M50 62 L150 62 L100 172 Z', 'y'], ['M46 62 Q100 44 154 62', 'o'], [O(80, 80, 9) + ' ' + O(118, 84, 9), 'r'], [O(100, 112, 8) + ' ' + O(97, 142, 6), 'r'], [O(132, 72, 3.5) + ' ' + O(92, 98, 3.5)], ['M120 122 Q122 136 126 128', 'y'], ['M84 42 C 78 34, 90 28, 84 20 M114 42 C 108 34, 120 28, 114 20', 'm']] },
+    { name: 'Rainbow', a: 'a rainbow', parts: [['M20 150 A80 80 0 0 1 180 150', 'r'], ['M34 150 A66 66 0 0 1 166 150', 'o'], ['M48 150 A52 52 0 0 1 152 150', 'y'], ['M62 150 A38 38 0 0 1 138 150', 'b'], ['M10 162 C 0 162, 0 146, 14 146 C 16 134, 34 134, 36 146 C 48 146, 48 162, 36 162 Z', 'm'], ['M164 162 C 152 162, 152 146, 166 146 C 168 134, 186 134, 188 146 C 200 146, 200 162, 188 162 Z', 'm'], [O(170, 36, 11) + ' M170 18 L170 12 M188 36 L194 36 M152 36 L146 36', 'o']] },
+    { name: 'Snake', a: 'a snake', parts: [['M30 150 C 50 120, 80 170, 100 140 C 120 110, 150 160, 166 130', 'l'], ['M30 166 C 50 136, 80 186, 100 156 C 120 126, 150 176, 166 146', 'l'], [E(170, 132, 14, 10) + ' M30 150 Q18 162 30 166', 'l'], [O(172, 128, 2.5)], ['M184 134 L194 130 M184 134 L194 140', 'r'], ['M58 146 L64 150 M98 150 L104 146 M136 142 L142 148', 'y'], [L([10, 186], [190, 186])]] }
+  ];
+
+  const ORDER = {
+    House: [2, 3, 4, 0, 5, 1, 6], Tree: [2, 5, 0, 6, 3, 1, 4], Sun: [4, 5, 6, 0, 1, 2, 3], Cat: [6, 3, 0, 4, 1, 2, 5],
+    Dog: [6, 2, 0, 3, 4, 5, 1], Fish: [6, 2, 5, 4, 3, 0, 1], Car: [1, 2, 6, 5, 4, 0, 3], Train: [6, 2, 5, 3, 4, 0, 1],
+    Flower: [6, 0, 1, 5, 2, 3, 4], Apple: [4, 2, 3, 5, 0, 6, 1], Rocket: [6, 2, 5, 0, 3, 4, 1], Boat: [4, 6, 5, 0, 1, 3, 2],
+    Umbrella: [5, 6, 3, 2, 4, 1, 0], 'Ice cream': [6, 5, 4, 3, 1, 2, 0], Cake: [2, 6, 4, 5, 0, 1, 3], Balloon: [6, 5, 3, 4, 1, 2, 0],
+    Butterfly: [5, 6, 0, 3, 4, 1, 2], Bird: [6, 5, 4, 2, 3, 1, 0], Snail: [5, 6, 3, 2, 4, 1, 0], Turtle: [6, 4, 3, 1, 2, 5, 0],
+    Clock: [6, 4, 2, 3, 1, 5, 0], Cup: [6, 4, 5, 3, 2, 1, 0], Kite: [6, 5, 3, 2, 4, 1, 0], Pizza: [6, 4, 2, 3, 5, 1, 0],
+    Rainbow: [6, 4, 5, 3, 2, 1, 0], Snake: [6, 4, 3, 5, 0, 1, 2]
+  };
+  for (const pic of PICS) pic.parts = ORDER[pic.name].map(i => pic.parts[i]);
+
+  // ---- State ----
+  const mainEl = document.querySelector('main'), statusEl = $('status'), boardEl = $('board'), partsEl = $('parts'), pencil = $('pencil');
+  let S, statusKey = '', statusRound = -1, round = 0, endedAt = 0, flash = '', drawing = false, erasing = false, raf = 0, shownParts = 0;
+  const blankScore = () => ({ b: 0, r: 0, D: 0 });
+  const scoreKey = () => S.mode === 'cpu' ? S.level : '2p';
+  const score = () => S.scores[scoreKey()];
+  const maxTurns = () => TURNS[S.level];
+  const save = () => K.store.save(STORE, S);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // Word buttons
+  const choiceBtns = Array.from({ length: 8 }, (_, k) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'choice';
+    b.addEventListener('click', () => guess(k));
+    $('choices').appendChild(b);
+    return b;
+  });
+
+  // ---- Drawing the picture ----
+  const NS = 'http://www.w3.org/2000/svg';
+  function addPart(i, mode, q) {
+    const [d, c] = PICS[S.pic].parts[i];
+    const el = document.createElementNS(NS, 'path');
+    el.setAttribute('d', d);
+    if (c) el.setAttribute('class', c);
+    if (mode === 'quick') { el.setAttribute('pathLength', '1'); el.classList.add('quick'); el.style.setProperty('--q', q); }
+    partsEl.appendChild(el);
+    return el;
+  }
+  // The pencil traces the new piece, then guessing opens again.
+  function drawPart(i) {
+    const el = addPart(i);
+    if (K.reduceMotion()) return;
+    const total = el.getTotalLength(), ms = Math.min(1500, Math.max(650, 450 + total * 2.4));
+    el.style.strokeDasharray = total; el.style.strokeDashoffset = total;
+    pencil.style.display = 'block';
+    drawing = true;
+    K.sfx('pick');
+    const t0 = performance.now();
+    cancelAnimationFrame(raf);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / ms), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      el.style.strokeDashoffset = total * (1 - e);
+      const pt = el.getPointAtLength(total * e);
+      pencil.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+      if (k < 1) raf = requestAnimationFrame(step);
+      else { el.style.strokeDasharray = ''; el.style.strokeDashoffset = ''; pencil.style.display = 'none'; drawing = false; renderButtons(); }
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function stopDrawing() { cancelAnimationFrame(raf); drawing = false; pencil.style.display = 'none'; }
+
+  function renderArt(fresh, restoring) {
+    if (fresh) { stopDrawing(); partsEl.innerHTML = ''; shownParts = 0; }
+    const want = S.phase === 'over' ? 7 : S.shown;
+    let q = 0;
+    while (shownParts < want) {
+      const i = shownParts++;
+      if (S.phase === 'over' && i >= S.shown) addPart(i, 'quick', q++);   // finish the picture at the end
+      else if (restoring || i < want - 1) addPart(i);                   // pieces already seen
+      else drawPart(i);                                                 // the new piece
+    }
+    boardEl.classList.toggle('over', S.phase === 'over');
+    boardEl.setAttribute('aria-label', S.phase === 'over' ? `A drawing of ${PICS[S.pic].a}` : `A drawing with ${S.shown} of 7 pieces drawn so far`);
+  }
+
+  // ---- Playing ----
+  function canGuess() { return S.phase === 'guess' && !drawing && !erasing; }
+  function guess(k) {
+    if (!canGuess()) return;
+    const c = S.choices[k];
+    if (S.wrong.includes(c)) { K.replay(choiceBtns[k], 'nope'); K.sfx('nope'); return; }
+    if (c === S.pic) return finish(S.turn);
+    S.wrong.push(c);
+    K.sfx('nope');
+    flash = `Not ${PICS[c].a}!`;
+    nextTurn();
+  }
+  function more() {
+    if (!canGuess()) return;
+    K.sfx('step');
+    flash = S.mode === '2p' ? `${NAME[S.turn]} wants to see more.` : '';
+    nextTurn();
+  }
+  function nextTurn() {
+    if (S.turnNo >= maxTurns()) { finish(S.mode === 'cpu' ? 'r' : null); return; }
+    S.turnNo++; S.shown++;
+    if (S.mode === '2p') S.turn = other(S.turn);
+    render(); save();
+  }
+  function finish(p) {
+    S.phase = 'over'; S.winner = p; flash = '';
+    score()[p || 'D']++;
+    endedAt = Date.now();
+    render(); save();
+    K.replay($(p ? 'n-' + p : 'n-d'), 'bump');
+    const cpu = S.mode === 'cpu';
+    if (p && !(cpu && p === 'r')) { K.sfx('win'); K.confetti(boardEl); boardEl.classList.remove('done'); void boardEl.offsetWidth; boardEl.classList.add('done'); }
+    else if (p) K.sfx('lose');
+    else K.sfx('draw');
+  }
+
+  function pickPicture() {
+    const recent = S.recent || [];
+    const pool = PICS.map((_, i) => i).filter(i => !recent.includes(i));
+    const pic = K.rand(pool.length ? pool : PICS.map((_, i) => i));
+    S.recent = [pic, ...recent].slice(0, 10);
+    return pic;
+  }
+  // A new drawing. With 2 players the first guess goes to each player in turn.
+  function newRound() {
+    if (erasing) return;
+    const go = () => {
+      round++;
+      S.pic = pickPicture();
+      S.choices = shuffle([S.pic, ...shuffle(PICS.map((_, i) => i).filter(i => i !== S.pic)).slice(0, 7)]);
+      S.shown = 1; S.turnNo = 1; S.wrong = []; S.phase = 'guess'; S.winner = null; flash = '';
+      if (S.mode === 'cpu') S.turn = 'b';
+      else { S.starter = other(S.starter || 'r'); S.turn = S.starter; }
+      boardEl.classList.remove('done');
+      render(true); save();
+    };
+    if (partsEl.childNodes.length && !K.reduceMotion()) {
+      stopDrawing();
+      erasing = true;
+      mainEl.classList.add('erasing');
+      setTimeout(() => { erasing = false; mainEl.classList.remove('erasing'); go(); }, 350);
+    } else go();
+  }
+
+  // ---- Rendering ----
+  function renderButtons() {
+    const on = canGuess(), over = S.phase === 'over';
+    choiceBtns.forEach((b, k) => {
+      const c = S.choices[k], wrong = S.wrong.includes(c);
+      b.textContent = PICS[c].name;
+      b.classList.toggle('wrong', wrong);
+      b.classList.toggle('answer', over && c === S.pic);
+      b.setAttribute('aria-disabled', String(!on || wrong));
+      b.setAttribute('aria-label', PICS[c].name + (wrong ? ', not it' : over && c === S.pic ? ', the answer' : ''));
+    });
+    const last = S.turnNo >= maxTurns();
+    $('more').textContent = last ? 'Show the answer' : 'Draw more';
+    $('more').setAttribute('aria-disabled', String(!on));
+    $('more').hidden = over;
+    $('pips').innerHTML = Array.from({ length: maxTurns() }, (_, i) => `<span class="${over || i < S.turnNo - 1 ? 'used' : i === S.turnNo - 1 ? 'now' : ''}"></span>`).join('');
+  }
+
+  function renderStatus() {
+    const cpu = S.mode === 'cpu', key = [S.phase, S.turn, S.winner, S.mode, round].join('|');
+    const big = (p, cls) => `<span class="big ${cls}">${K.disc(p)}</span>`;
+    if (key !== statusKey) {
+      const first = statusRound !== round;   // a new drawing pops in; a new turn flips over
+      statusKey = key; statusRound = round;
+      let html;
+      if (S.phase === 'guess') html = big(S.turn, (cpu || first ? 'pop' : 'flip') + ' bob') + `<span class="say">${cpu ? 'What is it?' : NAME[S.turn] + '’s guess'}</span>`;
+      else if (!S.winner) html = big('b', 'small bonk-l') + big('r', 'small bonk-r') + '<mark>Nobody got it!</mark>';
+      else if (cpu && S.winner === 'r') html = big('r', 'spin') + '<mark>Computer wins!</mark>';
+      else html = big(S.winner, 'jump party') + `<mark>${cpu ? 'You got it!' : NAME[S.winner] + ' got it!'}</mark>`;
+      statusEl.innerHTML = html + `<span class="next${S.phase === 'over' ? ' tap' : ''}"></span>`;
+    }
+    let note;
+    if (S.phase === 'over') note = `It was ${PICS[S.pic].a}! Tap the picture to play again.`;
+    else note = (flash ? flash + ' ' : '') + `Turn ${S.turnNo} of ${maxTurns()}.`;
+    statusEl.querySelector('.next').textContent = note;
+  }
+
+  function renderScores() {
+    const cpu = S.mode === 'cpu', sc = score();
+    $('lbl-b').textContent = cpu ? 'You' : 'Blue';
+    $('lbl-r').textContent = cpu ? 'Computer' : 'Red';
+    $('n-b').textContent = sc.b; $('n-r').textContent = sc.r; $('n-d').textContent = sc.D;
+    $('score').classList.toggle('duo', cpu);   // no draws against the computer
+    $('score-d').hidden = cpu;
+    $('score-b').classList.toggle('turn', S.phase === 'guess' && S.turn === 'b');
+    $('score-r').classList.toggle('turn', S.phase === 'guess' && S.turn === 'r' && !cpu);
+  }
+
+  function renderControls() {
+    const cpu = S.mode === 'cpu';
+    $('mode-2p').setAttribute('aria-pressed', String(!cpu));
+    $('mode-cpu').setAttribute('aria-pressed', String(cpu));
+    for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).setAttribute('aria-pressed', String(S.level === l));
+    $('level-note').textContent = NOTES[S.level];
+  }
+
+  function render(fresh, restoring) { renderArt(fresh, restoring); renderButtons(); renderStatus(); renderScores(); renderControls(); }
+
+  // ---- Controls ----
+  $('more').addEventListener('click', more);
+  boardEl.addEventListener('click', () => { if (S.phase === 'over' && Date.now() - endedAt > 800) newRound(); });
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('button, input'))) return;
+    if (S.phase === 'over' && (e.key === 'Enter' || e.key === ' ') && Date.now() - endedAt > 800) { e.preventDefault(); newRound(); }
+  });
+  const dropScores = () => { for (const id of ['n-b', 'n-r', 'n-d']) K.replay($(id), 'drop'); };
+  $('mode-2p').addEventListener('click', () => { if (S.mode === '2p') return; S.mode = '2p'; S.starter = 'r'; renderScores(); renderControls(); dropScores(); newRound(); });
+  $('mode-cpu').addEventListener('click', () => { if (S.mode === 'cpu') return; S.mode = 'cpu'; renderScores(); renderControls(); dropScores(); newRound(); });
+  for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => {
+    if (S.level === l) return;
+    S.level = l; renderScores(); renderControls(); dropScores(); K.replay($('level-note'), 'swap');
+    newRound();
+  });
+  $('reset').addEventListener('click', () => { S.scores[scoreKey()] = blankScore(); renderScores(); dropScores(); save(); newRound(); });
+  K.bindSound($('sound'));
+
+  // ---- Saved game ----
+  function load(d) {
+    const s = { mode: 'cpu', level: 'medium', starter: 'r', turn: 'b', recent: [],
+      scores: { '2p': blankScore(), easy: blankScore(), medium: blankScore(), hard: blankScore() } };
+    if (!d || typeof d !== 'object') return { s, ok: false };
+    if (d.mode === '2p') s.mode = '2p';
+    if (TURNS[d.level]) s.level = d.level;
+    for (const k of Object.keys(s.scores)) { const v = d.scores && d.scores[k]; if (v) s.scores[k] = { b: +v.b || 0, r: +v.r || 0, D: +v.D || 0 }; }
+    if (d.starter === 'b' || d.starter === 'r') s.starter = d.starter;
+    if (Array.isArray(d.recent)) s.recent = d.recent.filter(i => Number.isInteger(i) && i >= 0 && i < PICS.length).slice(0, 10);
+    const okIdx = i => Number.isInteger(i) && i >= 0 && i < PICS.length;
+    if (!okIdx(d.pic) || !Array.isArray(d.choices) || d.choices.length !== 8 || !d.choices.every(okIdx) || !d.choices.includes(d.pic)) return { s, ok: false };
+    if (!['guess', 'over'].includes(d.phase) || !Number.isInteger(d.turnNo) || d.turnNo < 1 || d.turnNo > TURNS[s.level]) return { s, ok: false };
+    Object.assign(s, {
+      pic: d.pic, choices: d.choices.slice(), phase: d.phase, turnNo: d.turnNo, shown: d.turnNo,
+      wrong: Array.isArray(d.wrong) ? d.wrong.filter(i => okIdx(i) && i !== d.pic) : [],
+      turn: s.mode === 'cpu' ? 'b' : (d.turn === 'r' ? 'r' : 'b'),
+      winner: d.winner === 'b' || d.winner === 'r' ? d.winner : null
+    });
+    return { s, ok: true };
+  }
+  const loaded = load(K.store.load(STORE));
+  S = loaded.s;
+  if (loaded.ok) { if (S.phase === 'over') endedAt = Date.now() - 1000; render(true, true); save(); }   // a saved drawing appears at once
+  else { S.phase = 'guess'; newRound(); }
+})();
+</script>
