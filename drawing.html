@@ -45,8 +45,18 @@ main.erasing .art path { opacity: 0; transition: opacity .3s; }
 .choice.answer { background: color-mix(in srgb, var(--gold) 55%, var(--card)); border-color: var(--gold-edge); animation: cheer .6s var(--spring) .2s; }
 .choice.nope { animation: nope .4s ease-in-out; }
 .morebar { display: flex; justify-content: center; }
-.btn.more { font-size: 1rem; padding: 10px 22px; }
-.btn.more[aria-disabled="true"] { opacity: .5; cursor: default; }
+/* Draw more: a red button that bounces and wiggles now and then to catch the eye. It rests while the pencil draws. */
+.btn.more { font-size: 1.1rem; padding: 12px 26px; background: var(--o); border-color: var(--o); color: var(--paper); animation: tickle 2.4s ease-in-out .8s infinite; }
+@media (hover: hover) { .btn.more:hover { filter: brightness(1.08); } }
+.btn.more:focus-visible { outline-color: var(--o); outline-offset: 3px; }
+.btn.more[aria-disabled="true"] { opacity: .5; cursor: default; animation: none; }
+@keyframes tickle {
+  0%, 60%, 100% { transform: none; }
+  68% { transform: translateY(-6px) rotate(-4deg); }
+  76% { transform: translateY(0) rotate(4deg); }
+  84% { transform: translateY(-3px) rotate(-2deg); }
+  92% { transform: none; }
+}
 </style>
 
 <main class="wide">
