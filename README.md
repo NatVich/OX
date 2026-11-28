@@ -36,7 +36,7 @@ Play online: https://natvich.github.io/OX/
 - **Memory:** 8 pairs. Finding a pair gives you another turn. The computer only knows cards it has seen, and how many it remembers depends on the level.
 - **Sea Battle:** each side has ships of 4, 3, 3 and 2 squares that never touch. Players take turns firing one shot. When a ship sinks, the water around it is marked. In a 2-player game both fleets stay hidden so you can share one screen.
 - **Snowman:** you can miss 7 times. Against the computer, it picks the word (Easy: 3 to 4 letters, Medium: 5 to 6, Hard: 6 to 10 with the clue held back until 4 misses). With 2 players, one types a secret word and the other guesses, then you swap.
-- **What Am I Drawing?:** 26 pictures, each drawn in 7 pieces from vague to obvious. After each piece you pick from 8 words or ask to see more. Easy gives 7 turns, Medium 5, Hard 3. Against the computer, guess before your turns run out; with 2 players, take turns guessing and the first right answer wins (nobody right is a draw).
+- **What Am I Drawing?:** 40 pictures, each drawn in 7 pieces from vague to obvious. After each piece you pick from 8 words or ask to see more. Easy gives 7 turns, Medium 5, Hard 3. Against the computer, guess before your turns run out; with 2 players, take turns guessing and the first right answer wins (nobody right is a draw).
 - **Snakes and Ladders:** you need the exact roll to land on 100; if the roll is too big, you stay where you are.
 
 ## Play locally
