@@ -1,6 +1,6 @@
 # Paper Games
 
-Eleven kid-friendly games, hand-drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.
+Twelve kid-friendly games, hand-drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.
 
 Play online: https://natvich.github.io/OX/
 
@@ -9,6 +9,7 @@ Play online: https://natvich.github.io/OX/
 | `index.html` | Home page that lists the games |
 | `drawing.html` | What Am I Drawing?: a pencil draws a picture piece by piece; guess it in 7, 5 or 3 turns |
 | `mancala.html` | Mancala: sow seeds around 12 pits; land in your store to go again, or capture across |
+| `space-doodles.html` | Space Doodles: fly a pen-drawn rocket, pop doodles and catch stars (1 player or 2 taking turns) |
 | `ox.html` | X & O (tic-tac-toe): three in a row on a 3 × 3 board |
 | `four-in-a-row.html` | Four in a Row: drop discs into a 7 × 6 board and line up four |
 | `checkers.html` | Checkers: 8 × 8 board with required jumps, multi-jumps and kings |
@@ -39,6 +40,7 @@ Play online: https://natvich.github.io/OX/
 - **Snowman:** you can miss 7 times. Against the computer, it picks the word (Easy: 3 to 4 letters, Medium: 5 to 6, Hard: 6 to 10 with the clue held back until 4 misses). With 2 players, one types a secret word and the other guesses, then you swap.
 - **What Am I Drawing?:** 40 pictures, each drawn in 7 pieces from vague to obvious. After each piece you pick from 8 words or ask to see more. Easy gives 7 turns, Medium 5, Hard 3. Against the computer, guess before your turns run out; with 2 players, take turns guessing and the first right answer wins (nobody right is a draw).
 - **Mancala:** 6 pits a side with 4 seeds each. Seeds are sown counter-clockwise into your own store but never the other player's. Last seed in your store: go again. Last seed in an empty pit on your side: capture it and the pit opposite. When one side is empty, each player keeps the seeds on their side.
+- **Space Doodles:** the rocket fires by itself; drag or use the arrow keys to fly. Blobs, zigzag bugs, rocks (3 hits) and ink-firing spinners come in waves, with the Big Scribble every fifth wave. Stars give points, hearts an extra life, shields block a hit and 2× doubles your shots. Easy has 5 hearts and slower doodles; Hard is faster with more ink. With 2 players, each takes a turn and the higher score wins.
 - **Snakes and Ladders:** you need the exact roll to land on 100; if the roll is too big, you stay where you are.
 
 ## Play locally

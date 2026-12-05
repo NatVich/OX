@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Space Doodles</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* A sheet of graph paper becomes outer space: fly a pen-drawn rocket, pop the doodles, catch the stars. */
+.spacewrap { position: relative; width: min(100%, calc(68vh * .8)); aspect-ratio: 4 / 5; margin: 0 auto; }
+#space { position: absolute; inset: 0; width: 100%; height: 100%; display: block; box-sizing: border-box; border: 2.5px solid var(--line); border-radius: 10px; background: var(--paper); touch-action: none; cursor: crosshair; }
+.overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px; box-sizing: border-box; text-align: center; border-radius: 10px;
+  background: color-mix(in srgb, var(--paper) 80%, transparent); animation: say .3s ease-out;
+}
+.ov-disc { width: 3.6rem; height: 3.6rem; animation: pop .45s var(--spring) both; }
+.ov-disc svg { width: 100%; height: 100%; display: block; }
+.ov-title { margin: 0; font-family: var(--font-hand); font-size: clamp(1.8rem, 7vw, 2.6rem); line-height: 1.05; text-wrap: balance; }
+.ov-big { margin: 0; font-family: var(--font-hand); font-size: clamp(2.6rem, 11vw, 3.6rem); line-height: 1; color: var(--x); font-variant-numeric: tabular-nums; animation: pop .5s var(--spring) .15s both; }
+.ov-text { margin: 0; max-width: 30ch; font-size: .95rem; line-height: 1.45; color: var(--muted); text-wrap: balance; }
+.btn.go { background: var(--x); border-color: var(--x); color: var(--paper); font-size: 1.15rem; padding: 12px 28px; }
+.btn.go.red { background: var(--o); border-color: var(--o); }
+.btn.go:focus-visible { outline-offset: 3px; }
+.playbar { display: flex; justify-content: center; gap: 10px; }
+.btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+.score.solo .sb { color: var(--ink); }
+.score.solo .sr { color: var(--gold-edge); }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Space</span> <span>Doodles</span></h1>
+  </div>
+
+  <div class="score" id="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Score</span><span class="n" id="n-b">0</span></div>
+    <div class="sd" id="score-d"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Best</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="spacewrap" id="board">
+    <canvas id="space" role="img" aria-label="Space Doodles: fly your rocket and pop the doodles"></canvas>
+    <div class="overlay" id="overlay">
+      <span class="ov-disc" id="ov-disc" hidden></span>
+      <p class="ov-title" id="ov-title">Ready for take-off?</p>
+      <p class="ov-big" id="ov-big" hidden></p>
+      <p class="ov-text" id="ov-text"></p>
+      <button class="btn go" id="ov-btn" type="button">Start</button>
+    </div>
+  </div>
+  <div class="playbar"><button class="btn" id="pause" type="button" aria-disabled="true">Pause</button></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Players">
+      <button id="mode-1p" type="button" aria-pressed="true">1 player</button>
+      <button id="mode-2p" type="button" aria-pressed="false">2 players</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level">
+      <div class="seg" role="group" aria-label="Level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Drag your finger across the space to fly your rocket, or use the arrow keys. Your rocket fires by itself. Pop the doodles, dodge the red ink drops, and catch stars for extra points. A heart gives you an extra life, a shield blocks one hit, and 2× gives you double shots for a while. Every fifth wave, the Big Scribble shows up! With 2 players, take turns flying: the higher score wins the round. Press P to pause.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const W = 400, H = 500, STORE = 'space-game-v1';
+  const LEVELS = {
+    easy: { speed: .75, lives: 5, shoot: 0, note: 'Easy: slow doodles and 5 hearts. Only the Big Scribble fires back.' },
+    medium: { speed: 1, lives: 3, shoot: 1, note: 'Medium: 3 hearts. Spinners and the Big Scribble fire ink.' },
+    hard: { speed: 1.3, lives: 3, shoot: 1.6, note: 'Hard: faster doodles that fire ink more often.' }
+  };
+  const NAME = { b: 'Blue', r: 'Red' }, other = p => p === 'b' ? 'r' : 'b';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  const canvas = $('space'), ctx = canvas.getContext('2d');
+  const HAND = '"Gochi Hand", "Comic Sans MS", cursive';
+
+  // ---- Colors come from the page theme, so the game follows light and dark mode ----
+  const C = {};
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    for (const k of ['line', 'ink', 'x', 'o', 'gold', 'leaf', 'muted', 'paper', 'card', 'carrot', 'grid', 'hl']) C[k] = cs.getPropertyValue('--' + k).trim();
+  }
+  readColors();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+  new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // ---- Saved scores ----
+  function load() {
+    const d = K.store.load(STORE) || {};
+    const num = v => Number.isFinite(+v) && +v >= 0 ? Math.floor(+v) : 0;
+    const best = d.best || {}, sc = d.scores || {};
+    return {
+      mode: d.mode === '2p' ? '2p' : '1p',
+      level: LEVELS[d.level] ? d.level : 'medium',
+      best: { easy: num(best.easy), medium: num(best.medium), hard: num(best.hard) },
+      last: num(d.last),
+      scores: { b: num(sc.b), r: num(sc.r), D: num(sc.D) },
+      starter: d.starter === 'r' ? 'r' : 'b'
+    };
+  }
+  const P = load();
+  const save = () => K.store.save(STORE, P);
+
+  // ---- One flight ----
+  let R = null, state = 'menu', round = {}, ovAction = null;
+  const keys = {};
+  function newRun(who) {
+    const L = LEVELS[P.level];
+    return {
+      who, score: 0, lives: L.lives, maxLives: L.lives, wave: 0, toSpawn: 0, spawnT: 0, bannerT: 0, banner: '', bossNext: false, boss: null,
+      player: { x: W / 2, y: H - 70, tx: W / 2, ty: H - 70, inv: 0, shield: false, double: 0, fireT: .4 },
+      bullets: [], enemies: [], drops: [], pickups: [], parts: [], pops: [], time: 0, shake: 0
+    };
+  }
+  const speedF = () => LEVELS[P.level].speed * Math.min(1.7, 1 + .05 * (R.wave - 1));
+
+  function nextWave() {
+    R.wave++;
+    const boss = R.wave % 5 === 0;
+    R.toSpawn = boss ? 4 : Math.min(26, 5 + R.wave * 2);
+    R.spawnT = .5; R.bannerT = 1.6;
+    R.banner = boss ? 'Big Scribble!' : `Wave ${R.wave}`;
+    R.bossNext = boss;
+    K.sfx(boss ? 'king' : 'climb');
+  }
+
+  // The doodles: blobs wobble down, bugs zigzag, rocks take 3 hits, spinners stop and fire ink.
+  const TYPES = { blob: { r: 16, hp: 1, pts: 10 }, zig: { r: 14, hp: 1, pts: 15 }, rock: { r: 22, hp: 3, pts: 30 }, spinner: { r: 16, hp: 2, pts: 25 } };
+  function spawnEnemy(type, x) {
+    if (!type) {
+      const pool = ['blob', 'blob'];
+      if (R.wave >= 2) pool.push('zig', 'zig');
+      if (R.wave >= 3) pool.push('rock');
+      if (R.wave >= 4) pool.push('spinner');
+      type = K.rand(pool);
+    }
+    const T = TYPES[type], f = speedF();
+    const e = { type, r: T.r, hp: T.hp, max: T.hp, pts: T.pts, x: x == null ? rnd(30, W - 30) : x, y: -T.r - 6, t: 0, seed: Math.random() * 1000, flash: 0 };
+    e.x0 = e.x;
+    if (type === 'blob') e.vy = rnd(42, 62) * f;
+    if (type === 'zig') { e.vx = (Math.random() < .5 ? -1 : 1) * rnd(60, 95) * f; e.vy = rnd(44, 58) * f; }
+    if (type === 'rock') { e.vy = rnd(26, 40) * f; e.spin = rnd(-1.2, 1.2); }
+    if (type === 'spinner') { e.vy = 52 * f; e.stopY = rnd(90, 190); e.stay = rnd(4, 6); e.shootT = rnd(1, 2); e.vx = (Math.random() < .5 ? -1 : 1) * 40 * f; }
+    R.enemies.push(e);
+    return e;
+  }
+  function spawnBoss() {
+    const hp = 18 + R.wave * 3;
+    R.boss = { x: W / 2, y: -70, ty: 112, r: 48, hp, max: hp, dir: 1, shootT: 2, t: 0, seed: Math.random() * 1000, flash: 0 };
+  }
+  const fireDrop = (x, y, vx, vy) => R.drops.push({ x, y, vx, vy, r: 6 });
+
+  function pop(x, y, text, color) { R.pops.push({ x, y, text, color: color || C.ink, life: 1, max: 1 }); }
+  function explode(x, y, color, n, word) {
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * Math.PI * 2, s = rnd(60, 170), life = rnd(.4, .7);
+      R.parts.push({ type: 'line', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, color, life, max: life });
+    }
+    if (word) R.parts.push({ type: 'word', x, y, vx: 0, vy: -30, text: word, rot: rnd(-.3, .3), color, life: .8, max: .8 });
+  }
+  function addScore(n, x, y) {
+    R.score += n;
+    pop(x, y - 10, '+' + n, C.ink);
+    if (P.mode === '1p') $('n-b').textContent = R.score.toLocaleString();
+  }
+  function maybeDrop(x, y) {
+    const r = Math.random();
+    if (r < .18) R.pickups.push({ kind: 'star', x, y, t: 0 });
+    else if (r < .25) {
+      const kinds = ['shield', 'double', 'double', 'shield'];
+      if (R.lives < R.maxLives) kinds.push('heart', 'heart');
+      R.pickups.push({ kind: K.rand(kinds), x, y, t: 0 });
+    }
+  }
+  const colorOf = t => t === 'blob' ? C.o : t === 'zig' ? C.leaf : t === 'rock' ? C.muted : C.carrot;
+  function hitEnemy(e) {
+    e.hp--; e.flash = .09;
+    if (e.hp > 0) { K.sfx('step'); return; }
+    addScore(e.pts, e.x, e.y);
+    explode(e.x, e.y, colorOf(e.type), e.type === 'rock' ? 16 : 10, e.type === 'rock' ? 'BOOM!' : Math.random() < .25 ? K.rand(['POP!', 'ZAP!', 'POW!']) : '');
+    K.sfx('capture');
+    maybeDrop(e.x, e.y);
+  }
+  function hitBoss() {
+    const b = R.boss;
+    b.hp--; b.flash = .07;
+    if (b.hp > 0) { if (b.hp % 4 === 0) K.sfx('step'); return; }
+    addScore(200 + R.wave * 10, b.x, b.y);
+    for (let k = 0; k < 4; k++) explode(b.x + rnd(-40, 40), b.y + rnd(-25, 25), k % 2 ? C.o : C.ink, 14, k === 0 ? 'KA-BOOM!' : '');
+    for (let k = 0; k < 3; k++) R.pickups.push({ kind: 'star', x: b.x + (k - 1) * 30, y: b.y, t: k * .3 });
+    R.pickups.push({ kind: R.lives < R.maxLives ? 'heart' : 'shield', x: b.x, y: b.y + 20, t: 0 });
+    R.boss = null;
+    K.sfx('win');
+    K.confetti(canvas);
+  }
+  function hurt() {
+    const p = R.player;
+    if (p.inv > 0) return;
+    if (p.shield) { p.shield = false; p.inv = .9; pop(p.x, p.y - 30, 'Shield saved you!', C.x); explode(p.x, p.y, C.x, 10); K.sfx('pick'); return; }
+    R.lives--;
+    p.inv = 1.8;
+    R.shake = K.reduceMotion() ? 0 : .35;
+    explode(p.x, p.y, C.o, 12, 'OUCH!');
+    K.sfx('boom');
+    if (R.lives <= 0) endRun();
+  }
+  function collect(k) {
+    const p = R.player;
+    if (k.kind === 'star') { addScore(50, k.x, k.y); K.sfx('right'); }
+    else if (k.kind === 'heart') { R.lives = Math.min(R.maxLives, R.lives + 1); pop(k.x, k.y, '+1 heart', C.o); K.sfx('climb'); }
+    else if (k.kind === 'shield') { p.shield = true; pop(k.x, k.y, 'Shield!', C.x); K.sfx('climb'); }
+    else { p.double = 10; pop(k.x, k.y, 'Double shot!', C.x); K.sfx('climb'); }
+  }
+  const near = (a, b, d) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < d * d;
+
+  function update(dt) {
+    const p = R.player;
+    R.time += dt;
+    // fly: keys move the target, a finger or mouse sets it directly
+    const kx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), ky = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+    if (kx || ky) { p.tx += kx * 300 * dt; p.ty += ky * 300 * dt; }
+    p.tx = clamp(p.tx, 22, W - 22); p.ty = clamp(p.ty, H * .45, H - 30);
+    const ease = Math.min(1, dt * 14);
+    p.x += (p.tx - p.x) * ease; p.y += (p.ty - p.y) * ease;
+    p.inv = Math.max(0, p.inv - dt); p.double = Math.max(0, p.double - dt); R.shake = Math.max(0, R.shake - dt);
+    // the rocket fires by itself
+    p.fireT -= dt;
+    if (p.fireT <= 0) { p.fireT = .21; for (const o of p.double > 0 ? [-9, 9] : [0]) R.bullets.push({ x: p.x + o, y: p.y - 22 }); }
+    for (const b of R.bullets) b.y -= 540 * dt;
+    // waves
+    if (R.bannerT > 0) { R.bannerT -= dt; if (R.bannerT <= 0 && R.bossNext) { R.bossNext = false; spawnBoss(); } }
+    else if (R.toSpawn > 0) { R.spawnT -= dt; if (R.spawnT <= 0) { spawnEnemy(); R.toSpawn--; R.spawnT = Math.max(.35, 1.15 - .06 * R.wave) / LEVELS[P.level].speed; } }
+    else if (!R.enemies.length && !R.boss) nextWave();
+    // doodles
+    const L = LEVELS[P.level];
+    for (const e of R.enemies) {
+      e.t += dt; e.flash = Math.max(0, e.flash - dt);
+      if (e.type === 'blob') { e.y += e.vy * dt; e.x = e.x0 + Math.sin(e.t * 2 + e.seed) * 22; }
+      else if (e.type === 'zig') { e.x += e.vx * dt; e.y += e.vy * dt; if (e.x < e.r || e.x > W - e.r) { e.vx *= -1; e.x = clamp(e.x, e.r, W - e.r); } }
+      else if (e.type === 'rock') e.y += e.vy * dt;
+      else if (e.y < e.stopY && e.stay > 0) e.y += e.vy * dt;
+      else if (e.stay > 0) {
+        e.stay -= dt; e.x += e.vx * dt;
+        if (e.x < 30 || e.x > W - 30) e.vx *= -1;
+        if (L.shoot) { e.shootT -= dt; if (e.shootT <= 0) { e.shootT = 2.6 / L.shoot; fireDrop(e.x, e.y + 12, 0, 150 * speedF()); } }
+      } else e.y += e.vy * 1.4 * dt;
+    }
+    const b = R.boss;
+    if (b) {
+      b.t += dt; b.flash = Math.max(0, b.flash - dt);
+      if (b.y < b.ty) b.y += 70 * dt;
+      else {
+        b.x += b.dir * 70 * speedF() * dt;
+        if (b.x < 70 || b.x > W - 70) { b.dir *= -1; b.x = clamp(b.x, 70, W - 70); }
+        b.shootT -= dt;
+        if (b.shootT <= 0) {
+          b.shootT = 2 / Math.max(.6, L.shoot || .6);
+          const ang = Math.atan2(p.y - b.y, p.x - b.x), sp = 140 * Math.min(1.4, speedF());
+          for (const a of [-.25, 0, .25]) fireDrop(b.x, b.y + 30, Math.cos(ang + a) * sp, Math.sin(ang + a) * sp);
+        }
+      }
+    }
+    for (const d of R.drops) { d.x += d.vx * dt; d.y += d.vy * dt; }
+    for (const k of R.pickups) { k.t += dt; k.y += 75 * dt; }
+    // hits
+    for (const s of R.bullets) {
+      for (const e of R.enemies) if (e.hp > 0 && near(s, e, e.r + 4)) { s.dead = true; hitEnemy(e); break; }
+      if (!s.dead && R.boss && near(s, R.boss, R.boss.r)) { s.dead = true; hitBoss(); }
+    }
+    for (const e of R.enemies) if (e.hp > 0 && near(e, p, e.r + 12)) {
+      e.hp = 0; explode(e.x, e.y, colorOf(e.type), 10); hurt();
+      if (state !== 'play') return;
+    }
+    if (R.boss && near(R.boss, p, R.boss.r + 10)) { hurt(); if (state !== 'play') return; }
+    for (const d of R.drops) if (!d.dead && near(d, p, d.r + 11)) { d.dead = true; hurt(); if (state !== 'play') return; }
+    for (const k of R.pickups) if (!k.dead && near(k, p, 26)) { k.dead = true; collect(k); }
+    R.bullets = R.bullets.filter(s => !s.dead && s.y > -20);
+    R.enemies = R.enemies.filter(e => e.hp > 0 && e.y < H + 40);
+    R.drops = R.drops.filter(d => !d.dead && d.y < H + 20 && d.y > -40 && d.x > -20 && d.x < W + 20);
+    R.pickups = R.pickups.filter(k => !k.dead && k.y < H + 20);
+    for (const q of R.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
+    R.parts = R.parts.filter(q => q.life > 0);
+    for (const q of R.pops) { q.y -= 34 * dt; q.life -= dt; }
+    R.pops = R.pops.filter(q => q.life > 0);
+  }
+
+  // ---- Drawing: pen lines with a little hand-drawn "boil" ----
+  let boil = 0, boilT = 0, scroll = 0;
+  const noise = s => { const v = Math.sin(s * 127.1 + boil * 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+  function blob(x, y, rx, ry, seed, amp, n) {
+    ctx.beginPath();
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2, f = 1 + amp * noise(seed + k);
+      const px = x + Math.cos(a) * rx * f, py = y + Math.sin(a) * ry * f;
+      if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+  }
+  const pen = (color, w) => { ctx.strokeStyle = color; ctx.lineWidth = w || 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; };
+  const dot = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  function heart(x, y, s, fill) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + s * .9);
+    ctx.bezierCurveTo(x - s * 1.3, y + s * .1, x - s * .8, y - s * .9, x, y - s * .25);
+    ctx.bezierCurveTo(x + s * .8, y - s * .9, x + s * 1.3, y + s * .1, x, y + s * .9);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = C.o; ctx.fill(); }
+    pen(C.o, 2); ctx.stroke();
+  }
+  function star(x, y, r, rot) {
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const a = rot + k * Math.PI / 5 - Math.PI / 2, rr = k % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    ctx.closePath();
+    ctx.fillStyle = C.gold; ctx.fill(); pen(C.line, 1.5); ctx.stroke();
+  }
+
+  const DECOR = Array.from({ length: 9 }, (_, k) => ({ x: rnd(10, W - 10), y: rnd(0, H), kind: k % 3, s: rnd(5, 12), seed: k * 31 }));
+  function background(dt) {
+    ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, H);
+    pen(C.grid, 1);
+    ctx.beginPath();
+    for (let x = 25; x < W; x += 25) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    const off = scroll % 25;
+    for (let y = off; y < H; y += 25) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+    // faint pencil stars and planets drifting by
+    ctx.globalAlpha = .45;
+    for (const d of DECOR) {
+      d.y += 12 * dt; if (d.y > H + 20) { d.y = -20; d.x = rnd(10, W - 10); }
+      if (d.kind === 0) { pen(C.muted, 1.5); ctx.beginPath(); ctx.moveTo(d.x - d.s, d.y); ctx.lineTo(d.x + d.s, d.y); ctx.moveTo(d.x, d.y - d.s); ctx.lineTo(d.x, d.y + d.s); ctx.stroke(); }
+      else if (d.kind === 1) { pen(C.muted, 1.5); blob(d.x, d.y, d.s, d.s, d.seed, .05, 12); ctx.stroke(); ctx.beginPath(); ctx.ellipse(d.x, d.y, d.s * 1.8, d.s * .45, -.3, 0, Math.PI * 2); ctx.stroke(); }
+      else dot(d.x, d.y, 1.6, C.muted);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function rocket(x, y, who, tilt, t, flicker) {
+    const body = who === 'r' ? C.o : C.x;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+    // flame
+    const fl = 10 + (flicker ? noise(t * 7) * 4 + 4 : 4);
+    ctx.beginPath(); ctx.moveTo(-6, 14); ctx.quadraticCurveTo(0, 14 + fl * 2, 6, 14); ctx.closePath();
+    ctx.fillStyle = C.gold; ctx.fill(); pen(C.carrot, 2); ctx.stroke();
+    // fins
+    pen(C.carrot, 2.5);
+    ctx.beginPath(); ctx.moveTo(-8, 4); ctx.lineTo(-16, 16); ctx.lineTo(-8, 14); ctx.moveTo(8, 4); ctx.lineTo(16, 16); ctx.lineTo(8, 14); ctx.stroke();
+    // body
+    ctx.beginPath(); ctx.moveTo(0, -22); ctx.bezierCurveTo(10, -13, 10, 3, 8, 15); ctx.lineTo(-8, 15); ctx.bezierCurveTo(-10, 3, -10, -13, 0, -22); ctx.closePath();
+    ctx.fillStyle = C.card; ctx.fill(); pen(body, 2.8); ctx.stroke();
+    // window
+    ctx.beginPath(); ctx.arc(0, -5, 4.5, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill(); pen(C.line, 1.5); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawEnemy(e) {
+    const fill = e.flash > 0 ? C.hl : C.card;
+    if (e.type === 'blob') {
+      blob(e.x, e.y, e.r, e.r * .9, e.seed, .08, 12); ctx.fillStyle = fill; ctx.fill(); pen(C.o); ctx.stroke();
+      dot(e.x - 5, e.y - 3, 2.4, C.line); dot(e.x + 5, e.y - 3, 2.4, C.line);
+      pen(C.o, 2); ctx.beginPath(); ctx.moveTo(e.x - 6, e.y - e.r + 3); ctx.lineTo(e.x - 10, e.y - e.r - 7); ctx.moveTo(e.x + 6, e.y - e.r + 3); ctx.lineTo(e.x + 10, e.y - e.r - 7); ctx.stroke();
+      dot(e.x - 10, e.y - e.r - 8, 2.2, C.o); dot(e.x + 10, e.y - e.r - 8, 2.2, C.o);
+      pen(C.line, 1.8); ctx.beginPath(); ctx.arc(e.x, e.y + 3, 4, .2, Math.PI - .2); ctx.stroke();
+    } else if (e.type === 'zig') {
+      const flap = 5 + Math.abs(Math.sin(e.t * 18)) * 5;
+      pen(C.leaf, 2); ctx.beginPath(); ctx.ellipse(e.x - 7, e.y - 9, 6, flap, -.5, 0, Math.PI * 2); ctx.ellipse(e.x + 7, e.y - 9, 6, flap, .5, 0, Math.PI * 2); ctx.stroke();
+      blob(e.x, e.y, e.r, e.r * .72, e.seed, .07, 12); ctx.fillStyle = fill; ctx.fill(); pen(C.leaf); ctx.stroke();
+      pen(C.leaf, 2); ctx.beginPath(); ctx.moveTo(e.x - 10, e.y); for (let k = 1; k <= 5; k++) ctx.lineTo(e.x - 10 + k * 4, e.y + (k % 2 ? -4 : 4)); ctx.stroke();
+      dot(e.x + (e.vx > 0 ? 9 : -9), e.y - 3, 2.2, C.line);
+    } else if (e.type === 'rock') {
+      ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.t * e.spin);
+      blob(0, 0, e.r, e.r, e.seed, .2, 9); ctx.fillStyle = fill; ctx.fill(); pen(C.muted, 3); ctx.stroke();
+      pen(C.muted, 1.8); ctx.beginPath(); ctx.arc(-7, -5, 4, 0, Math.PI * 2); ctx.moveTo(10, 7); ctx.arc(7, 7, 3, 0, Math.PI * 2); ctx.stroke();
+      if (e.hp < e.max) { pen(C.line, 2); ctx.beginPath(); ctx.moveTo(-2, -e.r * .8); ctx.lineTo(3, -4); ctx.lineTo(-3, 4); if (e.hp < e.max - 1) { ctx.moveTo(e.r * .8, 0); ctx.lineTo(4, 2); ctx.lineTo(8, 12); } ctx.stroke(); }
+      ctx.restore();
+    } else {
+      blob(e.x, e.y, e.r, e.r, e.seed, .05, 14); ctx.fillStyle = fill; ctx.fill(); pen(C.carrot); ctx.stroke();
+      pen(C.carrot, 2); ctx.beginPath();
+      for (let k = 0; k <= 40; k++) { const a = k / 40 * Math.PI * 4 + e.t * 5, rr = k / 40 * e.r * .8; const px = e.x + Math.cos(a) * rr, py = e.y + Math.sin(a) * rr; if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+      ctx.stroke();
+    }
+  }
+
+  function drawBoss(b) {
+    const fill = b.flash > 0 ? C.hl : C.card;
+    ctx.save(); ctx.translate(b.x, b.y);
+    const puffs = [[-30, 6, 24], [30, 6, 24], [-15, -14, 24], [15, -14, 24], [0, 10, 30]];
+    // a thick outline under every puff, then the fills on top, leaves one clean cloud edge
+    pen(C.line, 6);
+    for (const [dx, dy, r] of puffs) { blob(dx, dy, r, r * .9, b.seed + dx, .08, 12); ctx.stroke(); }
+    ctx.fillStyle = fill;
+    for (const [dx, dy, r] of puffs) { blob(dx, dy, r, r * .9, b.seed + dx, .08, 12); ctx.fill(); }
+    const p = R.player, look = Math.atan2(p.y - b.y, p.x - b.x);
+    for (const sx of [-14, 14]) {
+      ctx.beginPath(); ctx.arc(sx, -2, 8, 0, Math.PI * 2); ctx.fillStyle = C.paper; ctx.fill(); pen(C.line, 2); ctx.stroke();
+      dot(sx + Math.cos(look) * 3.5, -2 + Math.sin(look) * 3.5, 3.2, C.line);
+    }
+    pen(C.line, 3); ctx.beginPath(); ctx.moveTo(-24, -14); ctx.lineTo(-6, -9); ctx.moveTo(24, -14); ctx.lineTo(6, -9); ctx.stroke();
+    pen(C.o, 2.5); ctx.beginPath(); ctx.moveTo(-14, 14); for (let k = 1; k <= 7; k++) ctx.lineTo(-14 + k * 4, 14 + (k % 2 ? -4 : 3)); ctx.stroke();
+    ctx.restore();
+    // health bar
+    const w = 120, x = b.x - w / 2, y = b.y - b.r - 18;
+    ctx.fillStyle = C.paper; ctx.fillRect(x, y, w, 8);
+    ctx.fillStyle = C.o; ctx.fillRect(x, y, w * b.hp / b.max, 8);
+    pen(C.line, 1.5); ctx.strokeRect(x, y, w, 8);
+  }
+
+  function drawPickup(k) {
+    const s = 1 + Math.sin(k.t * 6) * .08;
+    ctx.save(); ctx.translate(k.x, k.y); ctx.scale(s, s);
+    if (k.kind === 'star') star(0, 0, 12, k.t);
+    else if (k.kind === 'heart') heart(0, 0, 11, true);
+    else {
+      ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fillStyle = C.card; ctx.fill(); pen(C.x, 2.5); ctx.stroke();
+      if (k.kind === 'shield') { ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.stroke(); }
+      else { ctx.fillStyle = C.x; ctx.font = `20px ${HAND}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('2×', 0, 1); }
+    }
+    ctx.restore();
+  }
+
+  function hud() {
+    const p = R.player;
+    for (let k = 0; k < R.maxLives; k++) heart(18 + k * 22, 20, 8, k < R.lives);
+    ctx.font = `24px ${HAND}`; ctx.textBaseline = 'top'; ctx.textAlign = 'right'; ctx.fillStyle = C.ink;
+    ctx.fillText(R.score.toLocaleString(), W - 12, 8);
+    if (P.mode === '2p') { dot(W - 20 - ctx.measureText(R.score.toLocaleString()).width, 21, 6, R.who === 'r' ? C.o : C.x); }
+    ctx.textAlign = 'center'; ctx.font = `18px ${HAND}`; ctx.fillStyle = C.muted;
+    ctx.fillText(`Wave ${R.wave}`, W / 2, 10);
+    if (p.double > 0) {
+      ctx.textAlign = 'left'; ctx.fillStyle = C.x; ctx.font = `18px ${HAND}`; ctx.fillText('2×', 12, 34);
+      ctx.fillStyle = C.x; ctx.fillRect(34, 42, 50 * p.double / 10, 5);
+    }
+    if (R.bannerT > 0) {
+      const a = Math.min(1, R.bannerT * 2), grow = 1 + Math.max(0, R.bannerT - 1.3) * 1.5;
+      ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, H * .38); ctx.scale(grow, grow);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `46px ${HAND}`; ctx.fillStyle = R.banner.startsWith('Big') ? C.o : C.ink; ctx.fillText(R.banner, 0, 0);
+      ctx.font = `20px ${HAND}`; ctx.fillStyle = C.muted; ctx.fillText(R.banner.startsWith('Big') ? 'Pop it before it pops you!' : 'Get ready!', 0, 38);
+      ctx.restore();
+    }
+  }
+
+  function render(dt) {
+    const sx = canvas.width / W, sy = canvas.height / H;
+    ctx.setTransform(sx, 0, 0, sy, 0, 0);
+    if (R && R.shake > 0) ctx.translate(rnd(-4, 4) * R.shake / .35, rnd(-4, 4) * R.shake / .35);
+    background(state === 'play' || state === 'menu' ? dt : 0);
+    if (!R) { rocket(W / 2, H - 70 + Math.sin(performance.now() / 400) * 4, 'b', 0, performance.now() / 1000, true); return; }
+    for (const k of R.pickups) drawPickup(k);
+    for (const e of R.enemies) drawEnemy(e);
+    if (R.boss) drawBoss(R.boss);
+    for (const d of R.drops) {
+      ctx.beginPath(); ctx.moveTo(d.x, d.y - d.r * 1.8); ctx.quadraticCurveTo(d.x + d.r * 1.3, d.y + d.r * .2, d.x, d.y + d.r); ctx.quadraticCurveTo(d.x - d.r * 1.3, d.y + d.r * .2, d.x, d.y - d.r * 1.8);
+      ctx.fillStyle = C.o; ctx.fill(); pen(C.line, 1.5); ctx.stroke();
+    }
+    pen(R.who === 'r' ? C.o : C.x, 3);
+    ctx.beginPath(); for (const s of R.bullets) { ctx.moveTo(s.x, s.y); ctx.lineTo(s.x, s.y + 10); } ctx.stroke();
+    const p = R.player, blink = p.inv > 0 && Math.floor(R.time * 12) % 2;
+    if (!blink) rocket(p.x, p.y, R.who, clamp((p.tx - p.x) * .01, -.35, .35), R.time, state === 'play');
+    if (p.shield) { pen(C.x, 2); ctx.globalAlpha = .7; blob(p.x, p.y, 26, 26, 99, .05, 16); ctx.stroke(); ctx.globalAlpha = 1; }
+    for (const q of R.parts) {
+      ctx.globalAlpha = Math.max(0, q.life / q.max);
+      if (q.type === 'line') { pen(q.color, 2.5); ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - q.vx * .06, q.y - q.vy * .06); ctx.stroke(); }
+      else { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.font = `28px ${HAND}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = q.color; ctx.fillText(q.text, 0, 0); ctx.restore(); }
+    }
+    for (const q of R.pops) { ctx.globalAlpha = Math.max(0, q.life / q.max); ctx.font = `20px ${HAND}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = q.color; ctx.fillText(q.text, q.x, q.y); }
+    ctx.globalAlpha = 1;
+    hud();
+  }
+
+  // ---- Game loop ----
+  let lastT = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(.033, Math.max(0, (now - lastT) / 1000));
+    lastT = now;
+    if (!K.reduceMotion()) { boilT += dt; if (boilT > .12) { boilT = 0; boil++; } }
+    if (state === 'play' || state === 'menu') scroll += 20 * dt * (state === 'play' ? speedFOr1() : .5);
+    if (state === 'play') update(dt);
+    render(dt);
+  }
+  const speedFOr1 = () => R ? speedF() : 1;
+  function fit() {
+    const r = canvas.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(r.width * d)); canvas.height = Math.max(1, Math.round(r.height * d));
+  }
+  new ResizeObserver(fit).observe(canvas);
+  fit();
+
+  // ---- Screens: start, between turns, paused, game over ----
+  function showOverlay({ title, big, text, btn, disc, red }, action) {
+    $('ov-title').textContent = title;
+    $('ov-big').hidden = big == null; $('ov-big').textContent = big == null ? '' : big;
+    $('ov-text').textContent = text || '';
+    $('ov-disc').hidden = !disc; $('ov-disc').innerHTML = disc ? K.disc(disc) : '';
+    $('ov-btn').textContent = btn;
+    $('ov-btn').classList.toggle('red', !!red);
+    $('overlay').hidden = false;
+    ovAction = action;
+    renderControls();
+    setTimeout(() => { if (!$('overlay').hidden) $('ov-btn').focus({ preventScroll: true }); }, 60);
+  }
+  function hideOverlay() { $('overlay').hidden = true; ovAction = null; }
+
+  function menu() {
+    state = 'menu'; R = null; round = {};
+    if (P.mode === '1p') showOverlay({ title: 'Ready for take-off?', text: 'Drag to fly, or use the arrow keys. Your rocket fires by itself. Pop the doodles and catch the stars!', btn: 'Start' }, () => startRun('b'));
+    else showOverlay({ title: `${NAME[P.starter]} goes first`, text: 'Take turns flying. The higher score wins the round.', btn: `Start ${NAME[P.starter]}’s turn`, disc: P.starter, red: P.starter === 'r' }, () => startRun(P.starter));
+    renderScores();
+  }
+  function startRun(who) {
+    R = newRun(who);
+    state = 'play';
+    hideOverlay();
+    nextWave();
+    renderScores(); renderControls();
+    canvas.setAttribute('aria-label', `${P.mode === '2p' ? NAME[who] + ' is flying' : 'You are flying'}. Score ${R.score}.`);
+  }
+  function endRun() {
+    const s = R.score, who = R.who;
+    state = 'over';
+    keys.left = keys.right = keys.up = keys.down = false;
+    if (P.mode === '1p') {
+      P.last = s;
+      const newBest = s > P.best[P.level];
+      if (newBest) P.best[P.level] = s;
+      save(); renderScores(newBest);
+      showOverlay({ title: newBest ? 'New best score!' : 'Game over', big: s.toLocaleString(), text: `You reached wave ${R.wave}.${newBest ? '' : ` Your best on ${cap(P.level)} is ${P.best[P.level].toLocaleString()}.`}`, btn: 'Play again' }, () => startRun('b'));
+      if (newBest) { K.sfx('win'); K.confetti(canvas); } else K.sfx('lose');
+      return;
+    }
+    round[who] = s;
+    if (round[other(who)] == null) {
+      state = 'between';
+      showOverlay({ title: `${NAME[who]} scored ${s.toLocaleString()}`, text: `Now it’s ${NAME[other(who)]}’s turn. Pass the device!`, btn: `Start ${NAME[other(who)]}’s turn`, disc: other(who), red: other(who) === 'r' }, () => startRun(other(who)));
+      K.sfx('draw');
+      return;
+    }
+    const b = round.b, r = round.r, w = b > r ? 'b' : r > b ? 'r' : null;
+    P.scores[w || 'D']++;
+    P.starter = other(P.starter);
+    save(); renderScores();
+    K.replay($(w ? 'n-' + w : 'n-d'), 'bump');
+    showOverlay({ title: w ? `${NAME[w]} wins!` : 'It’s a draw!', text: `Blue ${b.toLocaleString()}, Red ${r.toLocaleString()}. ${NAME[P.starter]} goes first next time.`, btn: 'Play again', disc: w, red: w === 'r' }, () => { round = {}; startRun(P.starter); });
+    if (w) { K.sfx('win'); K.confetti(canvas); } else K.sfx('draw');
+  }
+  function togglePause() {
+    if (state === 'play') {
+      state = 'paused';
+      showOverlay({ title: 'Paused', text: 'Take a break. Your rocket will wait.', btn: 'Keep flying' }, togglePause);
+    } else if (state === 'paused') { state = 'play'; hideOverlay(); renderControls(); lastT = performance.now(); }
+  }
+
+  // ---- Scoreboard and controls ----
+  function renderScores(bump) {
+    const solo = P.mode === '1p';
+    $('score').classList.toggle('duo', solo); $('score').classList.toggle('solo', solo);
+    $('score-d').hidden = solo;
+    if (solo) {
+      $('lbl-b').textContent = 'Score'; $('n-b').textContent = (R ? R.score : P.last).toLocaleString();
+      $('lbl-r').textContent = `Best on ${cap(P.level)}`; $('n-r').textContent = P.best[P.level].toLocaleString();
+      if (bump) K.replay($('n-r'), 'bump');
+    } else {
+      $('lbl-b').textContent = 'Blue'; $('lbl-r').textContent = 'Red';
+      $('n-b').textContent = P.scores.b; $('n-r').textContent = P.scores.r; $('n-d').textContent = P.scores.D;
+    }
+    $('score-b').classList.toggle('turn', !solo && !!R && state === 'play' && R.who === 'b');
+    $('score-r').classList.toggle('turn', !solo && !!R && state === 'play' && R.who === 'r');
+  }
+  function renderControls() {
+    $('mode-1p').setAttribute('aria-pressed', String(P.mode === '1p'));
+    $('mode-2p').setAttribute('aria-pressed', String(P.mode === '2p'));
+    for (const l of Object.keys(LEVELS)) $('lvl-' + l).setAttribute('aria-pressed', String(P.level === l));
+    $('level-note').textContent = LEVELS[P.level].note;
+    $('pause').textContent = state === 'paused' ? 'Keep flying' : 'Pause';
+    $('pause').setAttribute('aria-disabled', String(state !== 'play' && state !== 'paused'));
+  }
+
+  $('ov-btn').addEventListener('click', () => { if (ovAction) ovAction(); });
+  $('pause').addEventListener('click', togglePause);
+  for (const m of ['1p', '2p']) $('mode-' + m).addEventListener('click', () => { if (P.mode === m) return; P.mode = m; save(); renderControls(); menu(); });
+  for (const l of Object.keys(LEVELS)) $('lvl-' + l).addEventListener('click', () => {
+    if (P.level === l) return;
+    P.level = l; save(); K.replay($('level-note'), 'swap'); renderControls(); menu();
+  });
+  $('reset').addEventListener('click', () => {
+    if (P.mode === '1p') { P.best[P.level] = 0; P.last = 0; } else P.scores = { b: 0, r: 0, D: 0 };
+    save(); renderScores();
+    for (const id of ['n-b', 'n-r', 'n-d']) K.replay($(id), 'drop');
+  });
+  K.bindSound($('sound'));
+
+  // Fly with a finger or a mouse. On a touch screen the rocket sits just above your finger.
+  let dragging = false;
+  function aim(e) {
+    if (state !== 'play') return;
+    const r = canvas.getBoundingClientRect();
+    R.player.tx = (e.clientX - r.left) / r.width * W;
+    R.player.ty = (e.clientY - r.top) / r.height * H - (e.pointerType === 'touch' ? 55 : 0);
+  }
+  canvas.addEventListener('pointerdown', e => { dragging = true; canvas.setPointerCapture(e.pointerId); aim(e); e.preventDefault(); });
+  canvas.addEventListener('pointermove', e => { if (dragging || e.pointerType === 'mouse') aim(e); });
+  const stop = () => { dragging = false; };
+  canvas.addEventListener('pointerup', stop); canvas.addEventListener('pointercancel', stop);
+
+  const KEYMAP = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down' };
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYMAP[e.key] && state === 'play') { keys[KEYMAP[e.key]] = true; e.preventDefault(); return; }
+    if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && (state === 'play' || state === 'paused')) { e.preventDefault(); togglePause(); return; }
+    if (state === 'play' && e.key === ' ') e.preventDefault();
+  });
+  document.addEventListener('keyup', e => { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
+  window.addEventListener('blur', () => { keys.left = keys.right = keys.up = keys.down = false; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+
+  // A small hook for automated tests, only when the address has ?selftest.
+  if (/[?&]selftest\b/.test(location.search)) {
+    window.SpaceTest = {
+      get state() { return state; }, get run() { return R; },
+      spawn: (type, x) => spawnEnemy(type, x),
+      boss: () => spawnBoss(),
+      pickup: (kind, x, y) => R.pickups.push({ kind, x, y, t: 0 }),
+      drop: (x, y) => fireDrop(x, y, 0, 0),
+      step: sec => { for (let t = 0; t < sec; t += 1 / 60) if (state === 'play') update(1 / 60); }
+    };
+  }
+
+  renderControls();
+  menu();
+  requestAnimationFrame(frame);
+})();
+</script>
