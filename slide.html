@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Picture Slide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Slide the tiles back into place to rebuild a page of doodles. */
+.slidewrap { position: relative; width: min(100%, 58vh); aspect-ratio: 1; margin: 0 auto; }
+.tray { position: absolute; inset: 0; border: 2.5px solid var(--line); border-radius: 10px; background: var(--paper); overflow: hidden; box-sizing: border-box; }
+.tiles { position: absolute; inset: 4px; touch-action: manipulation; }
+.tile {
+  position: absolute; left: 0; top: 0; width: calc(100% / var(--n)); height: calc(100% / var(--n)); padding: 2px; box-sizing: border-box;
+  border: 0; background: none; cursor: pointer; transition: transform .16s ease-out; -webkit-tap-highlight-color: transparent;
+}
+.tile svg { display: block; width: 100%; height: 100%; border-radius: 6px; background: var(--card); box-shadow: 0 0 0 1.5px var(--line); }
+.tile:focus-visible { outline: none; }
+.tile:focus-visible svg { box-shadow: 0 0 0 3px var(--x); }
+.tile .num {
+  position: absolute; left: 6px; top: 6px; min-width: 1.4em; padding: 0 3px; box-sizing: border-box; border-radius: 999px;
+  font: 700 clamp(.6rem, 2.6vw, .8rem)/1.4 var(--font-body); color: var(--paper); background: var(--ink); opacity: .78; pointer-events: none;
+}
+.tiles.nonum .num { display: none; }
+.tile.home svg { box-shadow: 0 0 0 1.5px var(--line), inset 0 0 0 3px color-mix(in srgb, var(--leaf) 55%, transparent); }
+.tiles.solved .tile svg { box-shadow: none; border-radius: 0; }
+.tiles.solved .tile { padding: 0; transition: transform .16s ease-out, padding .4s; }
+.tile.last { opacity: 0; transition: opacity .5s .2s; pointer-events: none; }
+.tiles.solved .tile.last { opacity: 1; }
+.scene .wash { stroke: none; }
+.scene .w1 { fill: color-mix(in srgb, var(--hl) 55%, transparent); }
+.scene .w2 { fill: color-mix(in srgb, var(--x) 14%, transparent); }
+.scene .w3 { fill: color-mix(in srgb, var(--leaf) 16%, transparent); }
+.scene .w4 { fill: color-mix(in srgb, var(--o) 13%, transparent); }
+.scene .deco { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+.scene .d1 { stroke: color-mix(in srgb, var(--gold) 80%, transparent); stroke-width: 7; }
+.scene .d2 { stroke: color-mix(in srgb, var(--x) 30%, transparent); }
+.scene .d3 { stroke: color-mix(in srgb, var(--leaf) 38%, transparent); }
+.scene .d4 { stroke: color-mix(in srgb, var(--o) 32%, transparent); }
+.tiles.solved .num { display: none; }
+.scene .frame { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 6 7; opacity: .7; }
+.scene .lbl { font: 26px var(--font-hand); fill: var(--muted); text-anchor: middle; }
+.tile svg.nope { animation: nope .35s ease-in-out; }
+</style>
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Picture</span> <span>Slide</span></h1>
+  </div>
+  <div class="score" id="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Score</span><span class="n" id="n-b">–</span></div>
+    <div class="sd" id="score-d"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Best</span><span class="n" id="n-r">–</span></div>
+  </div>
+  <div class="slidewrap" id="board">
+    <div class="tray"><div class="tiles" id="tiles" role="group" aria-label="Sliding picture puzzle"></div></div>
+    <div class="overlay" id="overlay">
+      <span class="ov-disc" id="ov-disc" hidden></span>
+      <p class="ov-title" id="ov-title"></p>
+      <p class="ov-big" id="ov-big" hidden></p>
+      <p class="ov-text" id="ov-text"></p>
+      <button class="btn go" id="ov-btn" type="button">Start</button>
+    </div>
+  </div>
+  <p class="gamebar" id="bar" aria-live="polite"></p>
+  <div class="playbar"><button class="btn" id="nums" type="button" aria-pressed="true">Numbers on</button></div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Players">
+      <button id="mode-1p" type="button" aria-pressed="true">1 player</button>
+      <button id="mode-2p" type="button" aria-pressed="false">2 players</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level">
+      <div class="seg" role="group" aria-label="Level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">The picture has been mixed up! Tap a tile next to the gap to slide it in. Tap a tile further along the same row or column to slide a few at once. Arrow keys work too. The little numbers show where each tile belongs, and tiles in the right spot get a green edge. Use as few moves as you can. With 2 players, you both get the same mix-up, and the fewer moves wins.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script src="kit.js"></script>
+<script src="pictures.js"></script>
+<script>
+(() => {
+  const K = window.Kit, PP = window.PaperPictures, $ = id => document.getElementById(id);
+  const LEVELS = {
+    easy: { n: 3, mix: 30, note: 'Easy: 3 by 3 tiles, mixed up a little.' },
+    medium: { n: 4, mix: 90, note: 'Medium: 4 by 4 tiles.' },
+    hard: { n: 5, mix: 200, note: 'Hard: 5 by 5 tiles, really mixed up.' }
+  };
+  const tilesEl = $('tiles'), bar = $('bar');
+  const PREF = 'slide-numbers-v1';
+  let numbers = (K.store.load(PREF) || {}).on !== false;
+  let run = null, puzzle = null, puzzleRound = -1;
+
+  // ---- The picture: four doodles on coloured washes ----
+  // Each corner gets its own little pattern (dots, dashes, pluses, rings), so even the plain tiles give a clue.
+  function deco(i, x, y) {
+    let d = '';
+    for (let a = 14; a < 200; a += 26) for (let b = 14; b < 200; b += 26) {
+      const px = x + a + (b / 26 % 2) * 13, py = y + b;
+      if (px > x + 196) continue;
+      d += [`M${px} ${py}h.1`, `M${px - 5} ${py + 5}l10 -10`, `M${px - 5} ${py}h10M${px} ${py - 5}v10`, `M${px + 4} ${py}a4 4 0 1 0 -8 0a4 4 0 1 0 8 0`][i];
+    }
+    return `<path class="deco d${i + 1}" d="${d}"/>`;
+  }
+  function sceneSvg(pics) {
+    let h = '<g class="scene">';
+    pics.forEach((pic, i) => {
+      const x = (i % 2) * 200, y = Math.floor(i / 2) * 200;
+      h += `<rect class="wash w${i + 1}" x="${x}" y="${y}" width="200" height="200"/>` + deco(i, x, y)
+        + `<rect class="frame" x="${x + 8}" y="${y + 8}" width="184" height="184" rx="14"/>`
+        + `<g transform="translate(${x + 20} ${y + 4}) scale(.8)">${PP.paths(pic)}</g>`
+        + `<text class="lbl" x="${x + 100}" y="${y + 188}">${pic.name}</text>`;
+    });
+    return h + '</g>';
+  }
+  // Mix up the tiles with random slides from the finished picture, so it can always be solved.
+  function mix(n, count) {
+    const board = Array.from({ length: n * n }, (_, i) => i);   // board[cell] = tile; tile n*n-1 is the gap
+    let gap = n * n - 1, prev = -1;
+    for (let k = 0; k < count || isSolved(board); k++) {
+      const gr = Math.floor(gap / n), gc = gap % n;
+      const opts = [[gr - 1, gc], [gr + 1, gc], [gr, gc - 1], [gr, gc + 1]]
+        .filter(([r, c]) => r >= 0 && c >= 0 && r < n && c < n).map(([r, c]) => r * n + c).filter(c => c !== prev);
+      const cell = K.rand(opts);
+      board[gap] = board[cell]; board[cell] = n * n - 1; prev = gap; gap = cell;
+    }
+    return board;
+  }
+  const isSolved = b => b.every((t, i) => t === i);
+
+  // ---- Drawing the tiles ----
+  function build() {
+    const n = run.n, s = 400 / n, scene = sceneSvg(puzzle.pics);
+    tilesEl.style.setProperty('--n', n);
+    tilesEl.classList.remove('solved');
+    tilesEl.innerHTML = '';
+    run.els = [];
+    for (let t = 0; t < n * n; t++) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tile' + (t === n * n - 1 ? ' last' : '');
+      b.dataset.t = t;
+      b.innerHTML = `<svg class="pic" viewBox="${(t % n) * s} ${Math.floor(t / n) * s} ${s} ${s}" aria-hidden="true">${scene}</svg><span class="num">${t + 1}</span>`;
+      if (t === n * n - 1) b.tabIndex = -1;
+      b.addEventListener('click', () => tap(t));
+      tilesEl.appendChild(b);
+      run.els[t] = b;
+    }
+    place();
+  }
+  function place() {
+    const n = run.n;
+    run.board.forEach((t, cell) => {
+      const el = run.els[t];
+      el.style.transform = `translate(${(cell % n) * 100}%, ${Math.floor(cell / n) * 100}%)`;
+      el.classList.toggle('home', t === cell && t !== n * n - 1);
+      el.setAttribute('aria-label', `Tile ${t + 1}`);
+    });
+  }
+  function showBar() {
+    if (!run) { bar.textContent = ''; return; }
+    const two = api.P.mode === '2p';
+    bar.innerHTML = `${two ? `<span class="${run.who}">${api.NAME[run.who]}</span>: ` : ''}${run.moves} move${run.moves === 1 ? '' : 's'}`;
+  }
+
+  // ---- Sliding ----
+  function slideCell(cell) {
+    const n = run.n, gap = run.board.indexOf(n * n - 1);
+    const gr = Math.floor(gap / n), gc = gap % n, r = Math.floor(cell / n), c = cell % n;
+    if (cell === gap || (r !== gr && c !== gc)) return 0;
+    const dr = Math.sign(r - gr), dc = Math.sign(c - gc);
+    let moved = 0, g = gap;
+    while (g !== cell) {
+      const next = g + dr * n + dc;
+      run.board[g] = run.board[next]; run.board[next] = n * n - 1; g = next; moved++;
+    }
+    return moved;
+  }
+  function tap(t) {
+    if (!run || run.done || !api.playing()) return;
+    const moved = slideCell(run.board.indexOf(t));
+    if (!moved) { K.replay(run.els[t].firstElementChild, 'nope'); K.sfx('nope'); return; }
+    after(moved);
+  }
+  function after(moved) {
+    run.moves += moved;
+    K.sfx('step');
+    place(); showBar(); api.live(run.moves);
+    if (isSolved(run.board)) {
+      run.done = true;
+      setTimeout(() => { tilesEl.classList.add('solved'); K.sfx('right'); }, 200);
+      const v = run.moves, me = run;
+      setTimeout(() => run === me && api.finish(v, { text: `You rebuilt the picture of the ${puzzle.pics.map(p => p.name.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1')}!` }), 1500);
+    }
+  }
+  // Arrow keys push a tile into the gap from the other side.
+  const KEYS = { ArrowLeft: [0, 1], ArrowRight: [0, -1], ArrowUp: [1, 0], ArrowDown: [-1, 0] };
+  document.addEventListener('keydown', e => {
+    const d = KEYS[e.key];
+    if (!d || !run || run.done || !api.playing()) return;
+    e.preventDefault();
+    const n = run.n, gap = run.board.indexOf(n * n - 1), r = Math.floor(gap / n) + d[0], c = gap % n + d[1];
+    if (r < 0 || c < 0 || r >= n || c >= n) { K.sfx('nope'); return; }
+    after(slideCell(r * n + c));
+  });
+  function setNumbers() {
+    tilesEl.classList.toggle('nonum', !numbers);
+    $('nums').setAttribute('aria-pressed', String(numbers));
+    $('nums').textContent = numbers ? 'Numbers on' : 'Numbers off';
+  }
+  $('nums').addEventListener('click', () => { numbers = !numbers; K.store.save(PREF, { on: numbers }); setNumbers(); });
+
+  function newPuzzle(level) {
+    const pics = [];
+    while (pics.length < 4) { const p = K.rand(PP.list); if (!pics.includes(p)) pics.push(p); }
+    return { level, pics, board: mix(LEVELS[level].n, LEVELS[level].mix) };
+  }
+
+  // ---- The shared start, turn and results flow ----
+  const api = K.challenge({
+    key: 'slide-game-v1', levels: LEVELS, better: 'low', measure: 'Moves',
+    intro: { title: 'Picture Slide', text: 'The picture is all mixed up! Slide the tiles back into place in as few moves as you can.' },
+    intro2: 'You both get the same mixed-up picture. Fewer moves wins.',
+    start(who, level, info) {
+      // The picture shown on the start screen is the one you solve first.
+      if (puzzleRound === 'idle' && puzzle && puzzle.level === level) puzzleRound = info.round;
+      else if (info.first || puzzleRound !== info.round || !puzzle || puzzle.level !== level) { puzzle = newPuzzle(level); puzzleRound = info.round; }
+      run = { who, n: LEVELS[level].n, board: puzzle.board.slice(), moves: 0, done: false };
+      build(); showBar();
+      setTimeout(() => { const first = tilesEl.querySelector('.tile:not(.last)'); if (first && api.playing()) first.focus({ preventScroll: true }); }, 50);
+    },
+    stop() { run = null; },
+    idle() {
+      const level = api ? api.P.level : 'medium';
+      puzzle = newPuzzle(level); puzzleRound = 'idle';
+      run = { who: 'b', n: LEVELS[level].n, board: Array.from({ length: LEVELS[level].n ** 2 }, (_, i) => i), moves: 0, done: true };
+      build(); tilesEl.classList.add('solved'); run = null; bar.textContent = '';
+    }
+  });
+  setNumbers();
+  api.ready();
+  if (/[?&]selftest\b/.test(location.search)) window.SlideTest = { api, get run() { return run; }, slideCell, after, isSolved, mix };
+})();
+</script>

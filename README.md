@@ -1,12 +1,17 @@
 # Paper Games
 
-Twelve kid-friendly games, hand-drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.
+Seventeen kid-friendly games, hand-drawn on graph paper. Play with a friend on one screen, against the computer, or chase your own best score. Most games have Easy, Medium and Hard levels.
 
 Play online: https://natvich.github.io/OX/
 
 | Page | Game |
 |---|---|
 | `index.html` | Home page that lists the games |
+| `maze.html` | Pencil Maze: draw a line through a new maze from the dot to the star, against the clock |
+| `worm.html` | Doodle Worm: steer a pencil worm to the apples and grow without bumping into yourself |
+| `slide.html` | Picture Slide: slide the tiles back into place to rebuild a page of doodles |
+| `tune.html` | Copy the Tune: four coloured pads play a growing tune for you to repeat |
+| `word-search.html` | Word Search: find the hidden words, with a doodle next to each word |
 | `drawing.html` | What Am I Drawing?: a pencil draws a picture piece by piece; guess it in 7, 5 or 3 turns |
 | `mancala.html` | Mancala: sow seeds around 12 pits; land in your store to go again, or capture across |
 | `space-doodles.html` | Space Doodles: fly a pen-drawn rocket, pop doodles and catch stars (1 player or 2 taking turns) |
@@ -20,11 +25,12 @@ Play online: https://natvich.github.io/OX/
 | `snowman.html` | Snowman: a kid-friendly Hangman; guess the word before the snowman melts |
 | `snakes-and-ladders.html` | Snakes and Ladders: roll the dice and race to square 100 |
 
-`kit.css` and `kit.js` hold what the games share: the look, sounds, confetti, game pieces, and (for Dots and Boxes, Reversi, Memory, Sea Battle, Snakes and Ladders and Mancala) the turns, scores, levels and restarts.
+`kit.css` and `kit.js` hold what the games share: the look, sounds, confetti and game pieces. They also run the turns, scores, levels and restarts for Dots and Boxes, Reversi, Memory, Sea Battle, Snakes and Ladders and Mancala. The "beat the score" games (Pencil Maze, Doodle Worm, Picture Slide, Copy the Tune and Word Search) share the start, turn and results screens. `pictures.js` holds the 40 pen-drawn pictures used by What Am I Drawing?, Picture Slide and Word Search.
 
 ## In every game
 
 - 2 players on one screen, or vs the computer on Easy, Medium or Hard (Snakes and Ladders is all luck, so it has no levels).
+- In the "beat the score" games (Space Doodles and the five newest), 1 player chases a best score for each level, and 2 players take turns with the better result winning the round.
 - Each opponent keeps its own score, saved on your device.
 - After a win, tap the board to play again. After a draw, a new round starts by itself. The loser goes first.
 - Pen-and-paper animations, sounds with an on/off button, and confetti when you win.
@@ -41,6 +47,11 @@ Play online: https://natvich.github.io/OX/
 - **What Am I Drawing?:** 40 pictures, each drawn in 7 pieces from vague to obvious. After each piece you pick from 8 words or ask to see more. Easy gives 7 turns, Medium 5, Hard 3. Against the computer, guess before your turns run out; with 2 players, take turns guessing and the first right answer wins (nobody right is a draw).
 - **Mancala:** 6 pits a side with 4 seeds each. Seeds are sown counter-clockwise into your own store but never the other player's. Last seed in your store: go again. Last seed in an empty pit on your side: capture it and the pit opposite. When one side is empty, each player keeps the seeds on their side.
 - **Space Doodles:** the rocket fires by itself; drag or use the arrow keys to fly. Blobs, zigzag bugs, rocks (3 hits) and ink-firing spinners come in waves, with the Big Scribble every fifth wave. Stars give points, hearts an extra life, shields block a hit and 2× doubles your shots. Easy has 5 hearts and slower doodles; Hard is faster with more ink. With 2 players, each takes a turn and the higher score wins.
+- **Pencil Maze:** a new maze every round: 7, 11 or 15 squares across. The clock starts with your first move. Slide back along your line to rub it out. With 2 players, both race through the same maze from opposite corners and the quicker time wins.
+- **Doodle Worm:** apples are worth 1 point and make the worm longer and a little faster. After every 5 apples a star appears for a short time and is worth 5. On Easy the worm can go off one edge and come back on the other; on Medium and Hard the edges are walls, and Hard adds ink blots.
+- **Picture Slide:** 3 × 3, 4 × 4 or 5 × 5 tiles, mixed up by random slides so the puzzle can always be solved. Every tile you move counts as one move. With 2 players, both get the same mix-up and fewer moves wins.
+- **Copy the Tune:** the tune starts with one note and grows by one each time you copy it. Easy is slow and gives one second chance; Medium and Hard are faster. Your score is the longest tune you copied.
+- **Word Search:** Easy hides 5 short words across or down in an 8 × 8 grid; Medium hides 7 in 10 × 10, some slanted; Hard hides 9 in 12 × 12, in any direction including backwards. With 2 players, each gets a fresh puzzle and the quicker time wins.
 - **Snakes and Ladders:** you need the exact roll to land on 100; if the roll is too big, you stay where you are.
 
 ## Play locally

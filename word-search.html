@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Word Search</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Find the hidden words in a grid of letters. Each word has a little doodle to help young readers. */
+.wswrap { position: relative; width: min(100%, 54vh); aspect-ratio: 1; margin: 0 auto; container-type: inline-size; }
+.sheet { position: absolute; inset: 0; border: 2.5px solid var(--line); border-radius: 10px; background: var(--card); box-sizing: border-box; padding: 6px; }
+.sheet > * { position: absolute; inset: 6px; }
+#marks { width: calc(100% - 12px); height: calc(100% - 12px); overflow: visible; }
+#marks line { stroke-linecap: round; stroke-width: .74; }
+#marks .m0 { stroke: color-mix(in srgb, var(--hl) 85%, transparent); }
+#marks .m1 { stroke: color-mix(in srgb, var(--x) 26%, transparent); }
+#marks .m2 { stroke: color-mix(in srgb, var(--leaf) 32%, transparent); }
+#marks .m3 { stroke: color-mix(in srgb, var(--o) 26%, transparent); }
+#marks .m4 { stroke: color-mix(in srgb, var(--carrot) 32%, transparent); }
+#marks .found { animation: ink .35s ease-out both; stroke-dasharray: 40; stroke-dashoffset: 40; }
+#marks .sel { stroke: none; }
+#marks .sel line, #marks .sel circle { stroke: color-mix(in srgb, var(--x) 55%, transparent); fill: none; stroke-width: .1; }
+#marks .sel line { stroke-width: .74; stroke: color-mix(in srgb, var(--x) 30%, transparent); }
+#marks .bad { stroke: color-mix(in srgb, var(--o) 40%, transparent); animation: fadeout .5s ease-in .1s both; }
+@keyframes fadeout { to { opacity: 0; } }
+#grid { display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+#grid span { display: grid; place-items: center; font: 700 calc((100cqw - 12px) / var(--n) * .5)/1 var(--font-body); color: var(--ink); }
+.words { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; min-height: 2.6rem; }
+.words li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 4px; border-radius: 999px; border: 2px dashed var(--grid); font: 1.3rem/1.2 var(--font-hand); letter-spacing: .04em; }
+.words li .pic { width: 2.4rem; height: 2.4rem; flex: none; }
+.words li .pic path { stroke-width: 7; }
+.words li.got { border-style: solid; border-color: var(--leaf); animation: pop .4s var(--spring); }
+.words li.got span { text-decoration: line-through 2px var(--leaf); color: var(--muted); }
+</style>
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Word</span> <span>Search</span></h1>
+  </div>
+  <div class="score" id="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Score</span><span class="n" id="n-b">–</span></div>
+    <div class="sd" id="score-d"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Best</span><span class="n" id="n-r">–</span></div>
+  </div>
+  <div class="wswrap" id="board">
+    <div class="sheet">
+      <svg id="marks" aria-hidden="true"></svg>
+      <div id="grid" role="grid" aria-label="Letter grid"></div>
+    </div>
+    <div class="overlay" id="overlay">
+      <span class="ov-disc" id="ov-disc" hidden></span>
+      <p class="ov-title" id="ov-title"></p>
+      <p class="ov-big" id="ov-big" hidden></p>
+      <p class="ov-text" id="ov-text"></p>
+      <button class="btn go" id="ov-btn" type="button">Start</button>
+    </div>
+  </div>
+  <p class="gamebar" id="bar" aria-live="polite"></p>
+  <ul class="words" id="words" aria-label="Words to find"></ul>
+  <div class="playbar"><button class="btn" id="pause" type="button" aria-disabled="true">Pause</button></div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Players">
+      <button id="mode-1p" type="button" aria-pressed="true">1 player</button>
+      <button id="mode-2p" type="button" aria-pressed="false">2 players</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level">
+      <div class="seg" role="group" aria-label="Level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Find each word in the grid. Drag your finger from the first letter to the last, or tap the first letter and then the last. The little pictures show what each word means. Words can go across or down, and on harder levels slanted and backwards too. With 2 players, each of you gets a new puzzle: the quicker time wins. Press P to pause.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script src="kit.js"></script>
+<script src="pictures.js"></script>
+<script>
+(() => {
+  const K = window.Kit, PP = window.PaperPictures, $ = id => document.getElementById(id);
+  const ACROSS = [[0, 1], [1, 0]], SLANT = [[1, 1], [-1, 1]], BACK = [[0, -1], [-1, 0], [-1, -1], [1, -1]];
+  const LEVELS = {
+    easy: { n: 8, words: 5, max: 6, dirs: ACROSS, note: 'Easy: 5 short words that go across or down.' },
+    medium: { n: 10, words: 7, max: 8, dirs: [...ACROSS, ...SLANT], note: 'Medium: 7 words, some of them slanted.' },
+    hard: { n: 12, words: 9, max: 9, dirs: [...ACROSS, ...SLANT, ...BACK], note: 'Hard: 9 words that can go any way, even backwards.' }
+  };
+  const FILL = 'AAABCDEEEEFGHIIIKLLMNNOOOPRRSSTTTUUWY';
+  const fmt = v => v < 60 ? Math.round(v) + 's' : `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+  const POOL = PP.list.filter(p => /^[A-Za-z]+$/.test(p.name)).map(p => ({ word: p.name.toUpperCase(), pic: p }));
+  const gridEl = $('grid'), marks = $('marks'), wordsEl = $('words'), bar = $('bar');
+  let run = null, raf = 0, sel = null;
+
+  // ---- Hide the words ----
+  function makePuzzle(level) {
+    const L = LEVELS[level], n = L.n;
+    for (let attempt = 0; attempt < 300; attempt++) {
+      const pool = POOL.filter(w => w.word.length <= L.max).sort(() => Math.random() - .5).slice(0, L.words);
+      const grid = Array(n * n).fill(null), placed = [];
+      const fits = pool.sort((a, b) => b.word.length - a.word.length).every(w => {
+        for (let t = 0; t < 400; t++) {
+          const [dr, dc] = K.rand(L.dirs), r = Math.floor(Math.random() * n), c = Math.floor(Math.random() * n);
+          const er = r + dr * (w.word.length - 1), ec = c + dc * (w.word.length - 1);
+          if (er < 0 || ec < 0 || er >= n || ec >= n) continue;
+          let ok = true;
+          for (let k = 0; k < w.word.length && ok; k++) { const g = grid[(r + dr * k) * n + c + dc * k]; ok = g === null || g === w.word[k]; }
+          if (!ok) continue;
+          for (let k = 0; k < w.word.length; k++) grid[(r + dr * k) * n + c + dc * k] = w.word[k];
+          placed.push({ ...w, a: [r, c], b: [er, ec], found: false });
+          return true;
+        }
+        return false;
+      });
+      if (!fits) continue;
+      for (let i = 0; i < grid.length; i++) if (!grid[i]) grid[i] = FILL[Math.floor(Math.random() * FILL.length)];
+      placed.sort((a, b) => a.word.localeCompare(b.word));
+      return { n, grid, words: placed };
+    }
+    throw new Error('Could not make a puzzle');
+  }
+
+  // ---- Drawing ----
+  function build() {
+    const n = run.n;
+    gridEl.style.setProperty('--n', n);
+    gridEl.innerHTML = run.grid.map(ch => `<span>${ch}</span>`).join('');
+    marks.setAttribute('viewBox', `0 0 ${n} ${n}`);
+    wordsEl.innerHTML = run.words.map(w => `<li>${PP.svg(w.pic)}<span>${w.word}</span></li>`).join('');
+    drawMarks();
+  }
+  const cx = v => v + .5;
+  const line = (a, b, cls) => `<line class="${cls}" x1="${cx(a[1])}" y1="${cx(a[0])}" x2="${cx(b[1])}" y2="${cx(b[0])}"/>`;
+  function drawMarks(bad) {
+    let h = run.words.map((w, i) => w.found ? line(w.a, w.b, `m${w.color} ${w.fresh ? 'found' : ''}`) : '').join('');
+    if (bad) h += line(bad[0], bad[1], 'bad');
+    if (sel) h += `<g class="sel">${same(sel.a, sel.b) ? `<circle cx="${cx(sel.a[1])}" cy="${cx(sel.a[0])}" r=".42" style="stroke-width:.09"/>` : line(sel.a, sel.b, '')}</g>`;
+    marks.innerHTML = h;
+    run.words.forEach(w => { w.fresh = false; });
+  }
+  function showBar() {
+    if (!run) { bar.textContent = ''; return; }
+    const two = api.P.mode === '2p', got = run.words.filter(w => w.found).length;
+    bar.innerHTML = `${two ? `<span class="${run.who}">${api.NAME[run.who]}</span>: ` : ''}${got} of ${run.words.length} words · ${fmt(elapsed())}`;
+  }
+
+  // ---- The clock (starts with the turn) ----
+  const elapsed = () => run ? (run.acc + (run.t0 != null ? performance.now() - run.t0 : 0)) / 1000 : 0;
+  let lastShown = -1;
+  function tick() {
+    if (!run || run.t0 == null) return;
+    const s = Math.floor(elapsed());
+    if (s !== lastShown) { lastShown = s; showBar(); api.live(s); }
+    raf = requestAnimationFrame(tick);
+  }
+  function stopClock() { if (run && run.t0 != null) { run.acc += performance.now() - run.t0; run.t0 = null; } cancelAnimationFrame(raf); }
+
+  // ---- Choosing letters ----
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  function cellAt(e) {
+    const r = gridEl.getBoundingClientRect(), n = run.n;
+    const c = Math.floor((e.clientX - r.left) / r.width * n), rr = Math.floor((e.clientY - r.top) / r.height * n);
+    return [Math.max(0, Math.min(n - 1, rr)), Math.max(0, Math.min(n - 1, c))];
+  }
+  // Keep the selection on a straight line: across, down or slanted.
+  function snap(a, p) {
+    const dr = p[0] - a[0], dc = p[1] - a[1];
+    if (!dr && !dc) return a;
+    const k = Math.round(Math.atan2(dr, dc) / (Math.PI / 4));
+    const sr = Math.round(Math.sin(k * Math.PI / 4)), sc = Math.round(Math.cos(k * Math.PI / 4));
+    let len = Math.max(Math.abs(dr), Math.abs(dc));
+    const inside = l => { const r = a[0] + sr * l, c = a[1] + sc * l; return r >= 0 && c >= 0 && r < run.n && c < run.n; };
+    while (len > 0 && !inside(len)) len--;
+    return [a[0] + sr * len, a[1] + sc * len];
+  }
+  function check(a, b) {
+    const w = run.words.find(w => !w.found && ((same(w.a, a) && same(w.b, b)) || (same(w.a, b) && same(w.b, a))));
+    if (w) {
+      w.found = true; w.fresh = true; w.color = run.words.filter(x => x.found).length % 5;
+      const li = wordsEl.children[run.words.indexOf(w)];
+      li.classList.add('got');
+      K.sfx('right');
+      drawMarks(); showBar();
+      if (run.words.every(x => x.found)) {
+        run.done = true; stopClock();
+        const v = Math.max(1, Math.round(elapsed())), me = run;
+        api.live(v); showBar();
+        setTimeout(() => run === me && api.finish(v, { text: `You found all ${run.words.length} words!` }), 700);
+      }
+      return;
+    }
+    K.sfx('nope');
+    drawMarks([a, b]);
+  }
+  const canPlay = () => run && !run.done && api.playing();
+  gridEl.addEventListener('pointerdown', e => {
+    if (!canPlay()) return;
+    const cell = cellAt(e);
+    e.preventDefault();
+    if (sel && !sel.drag) {            // second tap of tap-tap
+      if (same(cell, sel.a)) { sel = null; drawMarks(); return; }
+      const a = sel.a, b = snap(sel.a, cell);
+      sel = null; check(a, b);
+      return;
+    }
+    sel = { a: cell, b: cell, drag: true };
+    gridEl.setPointerCapture(e.pointerId);
+    K.sfx('pick');
+    drawMarks();
+  });
+  gridEl.addEventListener('pointermove', e => {
+    if (!sel || !sel.drag || !canPlay()) return;
+    const b = snap(sel.a, cellAt(e));
+    if (!same(b, sel.b)) { sel.b = b; drawMarks(); }
+  });
+  gridEl.addEventListener('pointerup', () => {
+    if (!sel || !sel.drag) return;
+    if (same(sel.a, sel.b)) { sel.drag = false; drawMarks(); return; }   // wait for a second tap
+    const { a, b } = sel;
+    sel = null; check(a, b);
+  });
+  gridEl.addEventListener('pointercancel', () => { sel = null; if (run) drawMarks(); });
+
+  // ---- The shared start, turn and results flow ----
+  const api = K.challenge({
+    key: 'word-search-v1', levels: LEVELS, better: 'low', measure: 'Time', fmt,
+    intro: { title: 'Word Search', text: 'Find all the hidden words as fast as you can. The pictures will help you!' },
+    intro2: 'Each of you gets a new puzzle to solve. The quicker time wins.',
+    start(who, level) {
+      stopClock(); sel = null;
+      run = { who, ...makePuzzle(level), t0: performance.now(), acc: 0, done: false };
+      lastShown = -1;
+      build(); showBar();
+      raf = requestAnimationFrame(tick);
+    },
+    stop() { stopClock(); run = null; sel = null; },
+    idle() {
+      stopClock(); sel = null;
+      run = { who: 'b', ...makePuzzle(api ? api.P.level : 'medium'), t0: null, acc: 0, done: true };
+      build(); run = null; bar.textContent = ''; wordsEl.innerHTML = '';
+    },
+    pause(on) {
+      if (!run) return;
+      if (on) stopClock(); else { run.t0 = performance.now(); raf = requestAnimationFrame(tick); }
+    }
+  });
+  api.ready();
+  if (/[?&]selftest\b/.test(location.search)) window.WordTest = { api, get run() { return run; }, check, makePuzzle };
+})();
+</script>

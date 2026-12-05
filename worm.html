@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Doodle Worm</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Steer a hungry pencil worm around the graph paper. Eat apples, grow longer, don't bump into yourself. */
+.wormwrap { position: relative; width: min(100%, 56vh); aspect-ratio: 1; margin: 0 auto; }
+#worm { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 10px; touch-action: none; }
+.dpad { display: grid; grid-template-columns: repeat(3, 3.6rem); grid-template-rows: repeat(2, 3.2rem); gap: 6px; justify-content: center; }
+.dpad button {
+  font: 700 1.4rem var(--font-body); color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 14px;
+  cursor: pointer; touch-action: manipulation; transition: transform .1s;
+}
+.dpad button:active { transform: scale(.9); background: var(--hl); }
+.dpad button:focus-visible { outline: 3px solid var(--x); outline-offset: 2px; }
+.dpad .u { grid-column: 2; grid-row: 1; } .dpad .l { grid-column: 1; grid-row: 2; } .dpad .d { grid-column: 2; grid-row: 2; } .dpad .r { grid-column: 3; grid-row: 2; }
+@media (pointer: fine) { .dpad { display: none; } }
+</style>
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Doodle</span> <span>Worm</span></h1>
+  </div>
+  <div class="score" id="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Score</span><span class="n" id="n-b">–</span></div>
+    <div class="sd" id="score-d"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Best</span><span class="n" id="n-r">–</span></div>
+  </div>
+  <div class="wormwrap" id="board">
+    <canvas id="worm" role="img" aria-label="Doodle Worm: steer the worm to the apples"></canvas>
+    <div class="overlay" id="overlay">
+      <span class="ov-disc" id="ov-disc" hidden></span>
+      <p class="ov-title" id="ov-title"></p>
+      <p class="ov-big" id="ov-big" hidden></p>
+      <p class="ov-text" id="ov-text"></p>
+      <button class="btn go" id="ov-btn" type="button">Start</button>
+    </div>
+  </div>
+  <p class="gamebar" id="bar" aria-live="polite"></p>
+  <div class="dpad" aria-label="Steer the worm">
+    <button class="u" type="button" data-d="up" aria-label="Up">↑</button>
+    <button class="l" type="button" data-d="left" aria-label="Left">←</button>
+    <button class="d" type="button" data-d="down" aria-label="Down">↓</button>
+    <button class="r" type="button" data-d="right" aria-label="Right">→</button>
+  </div>
+  <div class="playbar"><button class="btn" id="pause" type="button" aria-disabled="true">Pause</button></div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Players">
+      <button id="mode-1p" type="button" aria-pressed="true">1 player</button>
+      <button id="mode-2p" type="button" aria-pressed="false">2 players</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level">
+      <div class="seg" role="group" aria-label="Level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Steer with the arrow keys, by swiping on the paper, or with the arrow buttons. Each apple is worth 1 point and makes your worm longer. After every 5 apples a star shows up for a little while: grab it for 5 points! Don't let your worm bump into itself. With 2 players, take turns: the higher score wins. Press P to pause.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const W = 400;
+  const LEVELS = {
+    easy: { n: 14, tick: 170, wrap: true, blots: 0, note: 'Easy: a slow worm that can go off one edge and come back on the other side.' },
+    medium: { n: 16, tick: 130, wrap: false, blots: 0, note: 'Medium: a faster worm, and the edges are walls.' },
+    hard: { n: 18, tick: 100, wrap: false, blots: 6, note: 'Hard: the fastest worm, with ink blots to steer around.' }
+  };
+  const DIR = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const canvas = $('worm'), ctx = canvas.getContext('2d'), bar = $('bar');
+  const HAND = '"Gochi Hand", "Comic Sans MS", cursive';
+  const C = {};
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    for (const k of ['line', 'ink', 'x', 'o', 'gold', 'leaf', 'muted', 'paper', 'grid', 'gold-edge', 'carrot']) C[k] = cs.getPropertyValue('--' + k).trim();
+    draw();
+  }
+  function fit() {
+    const dpr = window.devicePixelRatio || 1, px = Math.round(canvas.getBoundingClientRect().width * dpr) || W;
+    if (canvas.width !== px) { canvas.width = canvas.height = px; }
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.width / W, 0, 0);
+    draw();
+  }
+
+  let run = null, L = LEVELS.medium, raf = 0, lastT = 0;
+  const cellPx = () => W / L.n;
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  function freeCell() {
+    const taken = new Set([...run.body, ...run.blots, run.apple, run.star].filter(Boolean).map(([x, y]) => y * L.n + x));
+    const free = [];
+    for (let y = 0; y < L.n; y++) for (let x = 0; x < L.n; x++) if (!taken.has(y * L.n + x)) free.push([x, y]);
+    return free.length ? K.rand(free) : null;
+  }
+  function newRun(who) {
+    const mid = Math.floor(L.n / 2);
+    run = { who, body: [[4, mid], [3, mid], [2, mid]], prev: null, dir: DIR.right, queue: [], blots: [], apple: null, star: null,
+      score: 0, apples: 0, acc: 0, ready: 1.1, alive: true, paused: false, t: 0, flash: 0 };
+    run.prev = run.body.map(p => p.slice());
+    for (let k = 0; k < L.blots; k++) {
+      let c;
+      do { c = [2 + Math.floor(Math.random() * (L.n - 4)), 2 + Math.floor(Math.random() * (L.n - 4))]; }
+      while (Math.abs(c[1] - mid) <= 1 || run.blots.some(b => Math.abs(b[0] - c[0]) + Math.abs(b[1] - c[1]) < 3));
+      run.blots.push(c);
+    }
+    run.blotShape = run.blots.map(() => Array.from({ length: 9 }, () => .75 + Math.random() * .45));
+    run.apple = freeCell();
+  }
+  const tickMs = () => L.tick * Math.max(.72, 1 - .012 * run.apples);
+
+  // ---- One step of the worm ----
+  function turn(name) {
+    if (!run || !run.alive || !api.playing()) return;
+    const d = DIR[name], last = run.queue.length ? run.queue[run.queue.length - 1] : run.dir;
+    if ((d[0] === -last[0] && d[1] === -last[1]) || same(d, last) || run.queue.length >= 3) return;
+    run.queue.push(d);
+  }
+  function step() {
+    if (run.queue.length) run.dir = run.queue.shift();
+    const [hx, hy] = run.body[0];
+    let nx = hx + run.dir[0], ny = hy + run.dir[1];
+    if (L.wrap) { nx = (nx + L.n) % L.n; ny = (ny + L.n) % L.n; }
+    else if (nx < 0 || ny < 0 || nx >= L.n || ny >= L.n) return die('the edge');
+    const nh = [nx, ny];
+    const grow = run.apple && same(nh, run.apple);
+    const body = grow ? run.body : run.body.slice(0, -1);
+    if (body.some(p => same(p, nh))) return die('itself');
+    if (run.blots.some(p => same(p, nh))) return die('an ink blot');
+    run.prev = run.body.map(p => p.slice());
+    run.body.unshift(nh);
+    if (!grow) run.body.pop();
+    if (grow) {
+      run.apples++; run.score++;
+      K.note(523 * Math.pow(2, (run.apples % 8) / 12), .12);
+      run.apple = freeCell();
+      if (run.apples % 5 === 0 && !run.star) { run.star = freeCell(); run.starTtl = 48; }
+      update();
+    }
+    if (run.star && same(nh, run.star)) { run.score += 5; run.star = null; K.sfx('king'); update(); }
+    else if (run.star && --run.starTtl <= 0) run.star = null;
+  }
+  function die(what) {
+    run.alive = false; run.flash = 1; run.prev = null;
+    K.sfx('nope');
+    $('board').classList.remove('shrug'); void $('board').offsetWidth; $('board').classList.add('shrug');
+    const n = run.apples, score = run.score, me = run;
+    setTimeout(() => run === me && api.finish(score, { success: false, title: 'Bonk!', text: `Your worm bumped into ${what}. It ate ${n} apple${n === 1 ? '' : 's'}.` }), 900);
+  }
+  function update() {
+    api.live(run.score);
+    const two = api.P.mode === '2p';
+    bar.innerHTML = `${two ? `<span class="${run.who}">${api.NAME[run.who]}</span>: ` : ''}${run.score} point${run.score === 1 ? '' : 's'}`;
+  }
+
+  // ---- Drawing ----
+  function star(x, y, R) {
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? R * .45 : R; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+    ctx.closePath();
+  }
+  function draw(alpha = 1) {
+    if (!C.paper) return;
+    const n = L.n, s = cellPx();
+    ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, W);
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let k = 1; k < n; k++) { ctx.moveTo(k * s, 0); ctx.lineTo(k * s, W); ctx.moveTo(0, k * s); ctx.lineTo(W, k * s); }
+    ctx.stroke();
+    ctx.strokeStyle = C.line; ctx.lineWidth = 4; ctx.setLineDash(L.wrap ? [10, 9] : []);
+    ctx.strokeRect(2, 2, W - 4, W - 4); ctx.setLineDash([]);
+    if (!run) return;
+    const cx = x => x * s + s / 2;
+    // ink blots
+    run.blots.forEach(([bx, by], i) => {
+      const sh = run.blotShape[i];
+      ctx.fillStyle = C.line; ctx.globalAlpha = .85; ctx.beginPath();
+      sh.forEach((r, k) => { const a = k / sh.length * Math.PI * 2; ctx.lineTo(cx(bx) + Math.cos(a) * r * s * .55, cx(by) + Math.sin(a) * r * s * .55); });
+      ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+    });
+    // apple
+    if (run.apple) {
+      const [ax, ay] = run.apple, x = cx(ax), y = cx(ay) + s * .05;
+      ctx.fillStyle = C.o; ctx.strokeStyle = C.line; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, s * .36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = C['gold-edge']; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, y - s * .32); ctx.lineTo(x + s * .05, y - s * .5); ctx.stroke();
+      ctx.fillStyle = C.leaf; ctx.beginPath(); ctx.ellipse(x + s * .2, y - s * .42, s * .15, s * .07, -.5, 0, Math.PI * 2); ctx.fill();
+    }
+    // star
+    if (run.star) {
+      const blink = run.starTtl < 12 && Math.floor(run.t * 8) % 2;
+      if (!blink) {
+        const [sx, sy] = run.star, pulse = 1 + Math.sin(run.t * 6) * .08;
+        ctx.fillStyle = C.gold; ctx.strokeStyle = C['gold-edge']; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+        star(cx(sx), cx(sy), s * .5 * pulse); ctx.fill(); ctx.stroke();
+      }
+    }
+    // worm: smooth between steps
+    const pts = run.body.map((p, i) => {
+      const q = run.prev && run.prev[i] ? run.prev[i] : p;
+      if (Math.abs(q[0] - p[0]) > 1 || Math.abs(q[1] - p[1]) > 1) return [cx(p[0]), cx(p[1])];
+      return [cx(q[0] + (p[0] - q[0]) * alpha), cx(q[1] + (p[1] - q[1]) * alpha)];
+    });
+    const color = run.who === 'r' ? C.o : C.x;
+    const path = () => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => {
+        if (i && (Math.abs(x - pts[i - 1][0]) > s * 1.5 || Math.abs(y - pts[i - 1][1]) > s * 1.5)) ctx.moveTo(x, y); else ctx[i ? 'lineTo' : 'moveTo'](x, y);
+      });
+    };
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    path(); ctx.strokeStyle = color; ctx.lineWidth = s * .72; ctx.stroke();
+    path(); ctx.strokeStyle = C.paper; ctx.globalAlpha = .28; ctx.lineWidth = s * .2; ctx.setLineDash([s * .25, s * .35]); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    // head with eyes looking where it's going
+    const [hx, hy] = pts[0], [dx, dy] = run.dir;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(hx, hy, s * .46, 0, Math.PI * 2); ctx.fill();
+    for (const side of [-1, 1]) {
+      const ex = hx + dx * s * .14 - dy * side * s * .2, ey = hy + dy * s * .14 + dx * side * s * .2;
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, s * .14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1f2a3a'; ctx.beginPath();
+      if (run.alive) ctx.arc(ex + dx * s * .05, ey + dy * s * .05, s * .07, 0, Math.PI * 2);
+      else { ctx.lineWidth = 2; ctx.strokeStyle = '#1f2a3a'; ctx.moveTo(ex - 3, ey - 3); ctx.lineTo(ex + 3, ey + 3); ctx.moveTo(ex + 3, ey - 3); ctx.lineTo(ex - 3, ey + 3); ctx.stroke(); }
+      ctx.fill();
+    }
+    if (run.ready > 0) {
+      ctx.fillStyle = C.ink; ctx.font = `${run.ready > .35 ? 46 : 58}px ${HAND}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(run.ready > .35 ? 'Ready…' : 'Go!', W / 2, W * .3);
+    }
+    if (run.flash > 0) { ctx.fillStyle = C.o; ctx.globalAlpha = run.flash * .25; ctx.fillRect(0, 0, W, W); ctx.globalAlpha = 1; }
+  }
+
+  // ---- The game loop ----
+  function frame(t) {
+    if (!run) return;
+    const dt = Math.min(.1, (t - (lastT || t)) / 1000); lastT = t;
+    if (!run.paused) {
+      run.t += dt;
+      if (run.alive) {
+        if (run.ready > 0) run.ready -= dt;
+        else {
+          run.acc += dt * 1000;
+          while (run.alive && run.acc >= tickMs()) { run.acc -= tickMs(); step(); }
+        }
+      } else run.flash = Math.max(0, run.flash - dt * 1.5);
+    }
+    draw(run.alive && run.ready <= 0 ? Math.min(1, run.acc / tickMs()) : 1);
+    raf = requestAnimationFrame(frame);
+  }
+  function stopLoop() { cancelAnimationFrame(raf); raf = 0; lastT = 0; }
+
+  // ---- Steering ----
+  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
+  document.addEventListener('keydown', e => {
+    const d = KEYS[e.key];
+    if (!d || e.ctrlKey || e.metaKey || !api.playing()) return;
+    e.preventDefault(); turn(d);
+  });
+  let swipe = null;
+  canvas.addEventListener('pointerdown', e => { swipe = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (Math.hypot(dx, dy) < 22) return;
+    turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+    swipe = { x: e.clientX, y: e.clientY };
+  });
+  const endSwipe = () => { swipe = null; };
+  canvas.addEventListener('pointerup', endSwipe); canvas.addEventListener('pointercancel', endSwipe);
+  for (const b of document.querySelectorAll('.dpad button')) b.addEventListener('pointerdown', e => { e.preventDefault(); turn(b.dataset.d); });
+
+  // ---- The shared start, turn and results flow ----
+  const api = K.challenge({
+    key: 'worm-game-v1', levels: LEVELS, better: 'high', measure: 'Score',
+    intro: { title: 'Doodle Worm', text: 'Eat the apples to grow longer. Don’t bump into yourself!' },
+    intro2: 'Take turns steering the worm. The higher score wins.',
+    start(who, level) {
+      L = LEVELS[level]; newRun(who); update(); stopLoop(); raf = requestAnimationFrame(frame);
+    },
+    stop() { stopLoop(); run = null; },
+    idle() { stopLoop(); run = null; L = LEVELS[api ? api.P.level : 'medium']; bar.textContent = ''; draw(); },
+    pause(on) { if (run) { run.paused = on; lastT = 0; } }
+  });
+  readColors();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+  new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  new ResizeObserver(fit).observe(canvas);
+  if (document.fonts) document.fonts.ready.then(() => draw());
+  api.ready();
+  if (/[?&]selftest\b/.test(location.search)) window.WormTest = { api, get run() { return run; }, step, turn, get L() { return L; } };
+})();
+</script>

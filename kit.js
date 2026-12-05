@@ -59,6 +59,16 @@
     } catch (e) { /* no audio available */ }
   }
 
+  // A musical note, for games that play tunes.
+  function note(freq, dur = 0.3, delay = 0) {
+    if (!soundOn) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      tone(freq, ac.currentTime + 0.01 + delay, dur, 0.14);
+    } catch (e) { /* no audio available */ }
+  }
+
   // Wire up a "Sound on / Sound off" button. The choice is shared by all the games.
   function bindSound(btn) {
     const show = () => { btn.setAttribute('aria-pressed', String(soundOn)); btn.textContent = soundOn ? 'Sound on' : 'Sound off'; };
@@ -385,5 +395,153 @@
     return G;
   }
 
-  window.Kit = { store, sfx, bindSound, reduceMotion, replay, confetti, disc, rand, game };
+  // ---- Shared flow for "take a turn and beat the score" games ----
+  // One player chases a best result for each level; two players take turns and the better result wins.
+  // cfg: key, levels {easy, medium, hard: {note}}, better ('high' or 'low'), measure (label), fmt(value),
+  //      intro {title, text}, intro2 (text for 2 players), start(who, level, info), stop(), idle(),
+  //      and optionally pause(on) for games that run against the clock.
+  function challenge(cfg) {
+    const $ = id => document.getElementById(id);
+    const NAME = { b: 'Blue', r: 'Red' }, other = p => p === 'b' ? 'r' : 'b';
+    const LEVELS = Object.keys(cfg.levels), cap = s => s[0].toUpperCase() + s.slice(1);
+    const val = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+    const d = store.load(cfg.key) || {}, sc = d.scores || {};
+    const P = {
+      mode: d.mode === '2p' ? '2p' : '1p',
+      level: cfg.levels[d.level] ? d.level : 'medium',
+      best: Object.fromEntries(LEVELS.map(l => [l, val(d.best && d.best[l])])),
+      last: val(d.last),
+      scores: { b: val(sc.b) || 0, r: val(sc.r) || 0, D: val(sc.D) || 0 },
+      starter: d.starter === 'r' ? 'r' : 'b'
+    };
+    const save = () => store.save(cfg.key, P);
+    const fmt = v => v == null ? '–' : cfg.fmt ? cfg.fmt(v) : String(v);
+    const beats = (a, b) => b == null ? (cfg.better === 'low' || a > 0) : (cfg.better === 'low' ? a < b : a > b);
+    const boardEl = $('board');
+    let state = 'menu', who = 'b', round = 0, results = {}, action = null;
+
+    function overlay({ title, big, text, btn, disc: dp, red }, act) {
+      $('ov-title').textContent = title;
+      $('ov-big').hidden = big == null; $('ov-big').textContent = big == null ? '' : big;
+      $('ov-text').textContent = text || '';
+      $('ov-disc').hidden = !dp; $('ov-disc').innerHTML = dp ? disc(dp) : '';
+      $('ov-btn').textContent = btn;
+      $('ov-btn').classList.toggle('red', !!red);
+      $('overlay').hidden = false;
+      action = act;
+      renderControls();
+      setTimeout(() => { if (!$('overlay').hidden) $('ov-btn').focus({ preventScroll: true }); }, 60);
+    }
+    function hide() { $('overlay').hidden = true; action = null; }
+
+    function menu() {
+      if ((state === 'play' || state === 'paused') && cfg.stop) cfg.stop();
+      state = 'menu'; results = {}; round++;
+      if (cfg.idle) cfg.idle();
+      if (P.mode === '1p') overlay({ title: cfg.intro.title, text: cfg.intro.text, btn: 'Start' }, () => begin('b'));
+      else overlay({ title: `${NAME[P.starter]} goes first`, text: cfg.intro2, btn: `Start ${NAME[P.starter]}’s turn`, disc: P.starter, red: P.starter === 'r' }, () => begin(P.starter));
+      renderScores();
+    }
+    function begin(p) {
+      who = p; state = 'play';
+      hide();
+      if (P.mode === '1p') $('n-b').textContent = fmt(0);
+      renderScores(); renderControls();
+      cfg.start(p, P.level, { round, first: !Object.keys(results).length });
+    }
+    // The game reports how a turn went. info: { text, success, title }
+    function finish(value, info = {}) {
+      if (state !== 'play') return;
+      state = 'over';
+      const text = info.text || '';
+      if (P.mode === '1p') {
+        P.last = value;
+        const fresh = info.success !== false || cfg.better === 'high' ? beats(value, P.best[P.level]) : false;
+        if (fresh) P.best[P.level] = value;
+        save(); renderScores(fresh);
+        const bestLine = !fresh && P.best[P.level] != null ? ` Your best on ${cap(P.level)} is ${fmt(P.best[P.level])}.` : '';
+        overlay({ title: fresh ? 'New best!' : info.title || (info.success === false ? 'Game over' : 'Well done!'), big: fmt(value), text: text + bestLine, btn: 'Play again' }, () => { round++; results = {}; begin('b'); });
+        if (fresh) { sfx('win'); confetti(boardEl); } else sfx(info.success === false ? 'lose' : 'draw');
+        return;
+      }
+      results[who] = value;
+      if (results[other(who)] == null) {
+        state = 'between';
+        overlay({ title: `${NAME[who]}: ${fmt(value)}`, text: `${text} Now it’s ${NAME[other(who)]}’s turn. Pass the device!`.trim(), btn: `Start ${NAME[other(who)]}’s turn`, disc: other(who), red: other(who) === 'r' }, () => begin(other(who)));
+        sfx('draw');
+        return;
+      }
+      const b = results.b, r = results.r;
+      const w = b === r ? null : (cfg.better === 'low' ? (b < r ? 'b' : 'r') : (b > r ? 'b' : 'r'));
+      P.scores[w || 'D']++;
+      P.starter = other(P.starter);
+      save(); renderScores();
+      replay($(w ? 'n-' + w : 'n-d'), 'bump');
+      overlay({ title: w ? `${NAME[w]} wins!` : 'It’s a draw!', text: `Blue ${fmt(b)}, Red ${fmt(r)}. ${NAME[P.starter]} goes first next time.`, btn: 'Play again', disc: w, red: w === 'r' }, () => { round++; results = {}; begin(P.starter); });
+      if (w) { sfx('win'); confetti(boardEl); } else sfx('draw');
+    }
+    function togglePause() {
+      if (!cfg.pause) return;
+      if (state === 'play') { state = 'paused'; cfg.pause(true); overlay({ title: 'Paused', text: 'Take a break. The game will wait.', btn: 'Keep going' }, togglePause); }
+      else if (state === 'paused') { state = 'play'; hide(); renderControls(); cfg.pause(false); }
+    }
+
+    function renderScores(bump) {
+      const solo = P.mode === '1p';
+      $('score').classList.toggle('duo', solo); $('score').classList.toggle('solo', solo);
+      $('score-d').hidden = solo;
+      if (solo) {
+        $('lbl-b').textContent = cfg.measure;
+        if (state !== 'play') $('n-b').textContent = fmt(P.last);
+        $('lbl-r').textContent = `Best on ${cap(P.level)}`; $('n-r').textContent = fmt(P.best[P.level]);
+        if (bump) replay($('n-r'), 'bump');
+      } else {
+        $('lbl-b').textContent = 'Blue'; $('lbl-r').textContent = 'Red';
+        $('n-b').textContent = P.scores.b; $('n-r').textContent = P.scores.r; $('n-d').textContent = P.scores.D;
+      }
+      $('score-b').classList.toggle('turn', !solo && state === 'play' && who === 'b');
+      $('score-r').classList.toggle('turn', !solo && state === 'play' && who === 'r');
+    }
+    function renderControls() {
+      $('mode-1p').setAttribute('aria-pressed', String(P.mode === '1p'));
+      $('mode-2p').setAttribute('aria-pressed', String(P.mode === '2p'));
+      for (const l of LEVELS) $('lvl-' + l).setAttribute('aria-pressed', String(P.level === l));
+      $('level-note').textContent = cfg.levels[P.level].note;
+      const pause = $('pause');
+      if (pause) {
+        pause.textContent = state === 'paused' ? 'Keep going' : 'Pause';
+        pause.setAttribute('aria-disabled', String(state !== 'play' && state !== 'paused'));
+      }
+    }
+
+    $('ov-btn').addEventListener('click', () => { if (action) action(); });
+    if ($('pause')) $('pause').addEventListener('click', togglePause);
+    for (const m of ['1p', '2p']) $('mode-' + m).addEventListener('click', () => { if (P.mode === m) return; P.mode = m; save(); renderControls(); menu(); });
+    for (const l of LEVELS) $('lvl-' + l).addEventListener('click', () => {
+      if (P.level === l) return;
+      P.level = l; save(); replay($('level-note'), 'swap'); renderControls(); menu();
+    });
+    $('reset').addEventListener('click', () => {
+      if (P.mode === '1p') { P.best[P.level] = null; P.last = null; } else P.scores = { b: 0, r: 0, D: 0 };
+      save(); renderScores();
+      for (const id of ['n-b', 'n-r', 'n-d']) replay($(id), 'drop');
+    });
+    bindSound($('sound'));
+    if (cfg.pause) {
+      document.addEventListener('keydown', e => {
+        if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && !e.ctrlKey && !e.metaKey && (state === 'play' || state === 'paused')) { e.preventDefault(); togglePause(); }
+      });
+      document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+    }
+
+    return {
+      get P() { return P; }, get state() { return state; }, get who() { return who; },
+      NAME, other, fmt, finish, menu, pause: togglePause,
+      ready() { renderControls(); menu(); },
+      playing: () => state === 'play',
+      live(v) { if (P.mode === '1p') $('n-b').textContent = fmt(v); }
+    };
+  }
+
+  window.Kit = { store, sfx, note, bindSound, reduceMotion, replay, confetti, disc, rand, game, challenge };
 })();

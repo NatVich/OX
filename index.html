@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <link rel="stylesheet" href="kit.css">
 <style>
-/* Home: three game cards taped onto the notebook page. Each card's drawing inks itself in. */
+/* Home: game cards taped onto the notebook page. Each card's drawing inks itself in. */
 main.home { max-width: 960px; gap: 28px; padding-top: 12px; }
 main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
 .lede { max-width: 58ch; margin: 0; font-size: 1.05rem; line-height: 1.55; color: var(--muted); animation: say .5s ease-out .3s both; }
@@ -68,6 +68,15 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
 .preview .mpit { fill: var(--paper); stroke: var(--line); stroke-width: 2; }
 .preview .tip { fill: #f2d3a2; stroke: var(--line); stroke-width: 1.2; stroke-linejoin: round; }
 .preview .q2 { font-family: var(--font-hand); font-size: 44px; fill: var(--o); text-anchor: middle; }
+.preview .wormb { fill: none; stroke: var(--x); stroke-width: 10; stroke-linecap: round; }
+.preview .eye { fill: #fff; }
+.preview .tint-g { fill: color-mix(in srgb, var(--leaf) 30%, transparent); }
+.preview .tile { fill: var(--card); stroke: var(--line); stroke-width: 1.8; }
+.preview .gap { fill: none; stroke: color-mix(in srgb, var(--line) 45%, transparent); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.preview .pad { stroke: var(--line); stroke-width: 2; }
+.preview .lt { font: 700 15px var(--font-body); fill: var(--ink); text-anchor: middle; }
+.preview .cap { fill: color-mix(in srgb, var(--hl) 85%, transparent); }
+.preview .capb { fill: color-mix(in srgb, var(--x) 22%, transparent); }
 .new { position: absolute; top: 14px; right: 14px; font-family: var(--font-hand); font-size: 1.3rem; color: var(--paper); background: var(--o); border-radius: 999px; padding: 2px 12px; transform: rotate(6deg); animation: pop .5s var(--spring) 1s both; }
 /* The newest game gets a wide card across the top */
 @media (min-width: 621px) {
@@ -93,11 +102,100 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
 
 <main class="home">
   <h1><span>Paper</span> <span>Games</span></h1>
-  <p class="lede">Twelve games drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.</p>
+  <p class="lede">Seventeen games drawn on graph paper. Play with a friend on one screen, against the computer, or chase your own best score. Most games have Easy, Medium and Hard levels.</p>
 
   <ul class="games">
+    <li class="feature">
+      <a class="card" href="maze.html" style="--n:0; --tilt:-.6deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <path class="ln" pathLength="1" style="--d:0" d="M30 10 H130 V110 H30 Z"/>
+          <path class="ln" pathLength="1" style="--d:1" d="M50 10 V50 M30 70 H50 M70 50 V90 M110 80 H130 M90 30 V70 M70 30 H110 M110 40 V70 M50 90 V110"/>
+          <path class="ln mx" pathLength="1" style="--d:3" d="M40 20 V60 H60 V100 H100 V60"/>
+          <circle class="pc pb" style="--d:2" cx="40" cy="20" r="5"/>
+          <path class="pc gold" style="--d:7" d="M120 12 L122.5 18 L129 18 L124 22 L126 28.5 L120 24.5 L114 28.5 L116 22 L111 18 L117.5 18 Z"/>
+        </svg>
+        <span class="new">New!</span>
+        <span class="name">Pencil Maze</span>
+        <span class="desc">Draw a pencil line through a brand-new maze, from the dot to the star. How fast can you find the way out?</span>
+        <span class="meta"><span>Puzzle</span><span>Beat the clock</span><span>1 or 2 players</span></span>
+        <span class="play">Play Pencil Maze →</span>
+      </a>
+    </li>
     <li>
-      <a class="card" href="space-doodles.html" style="--n:0; --tilt:-.9deg">
+      <a class="card" href="worm.html" style="--n:1; --tilt:.8deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <path class="ln wormb" pathLength="1" style="--d:0" d="M30 86 C 44 60, 64 62, 76 78 S 104 96, 116 70"/>
+          <circle class="pc pb" style="--d:4" cx="117" cy="68" r="8"/>
+          <circle class="pc eye" style="--d:5" cx="115" cy="64" r="2.6"/><circle class="pc eye" style="--d:5" cx="121" cy="67" r="2.6"/>
+          <circle class="pc dot" style="--d:6" cx="115.6" cy="63.6" r="1.2"/><circle class="pc dot" style="--d:6" cx="121.6" cy="66.6" r="1.2"/>
+          <circle class="pc red" style="--d:6" cx="132" cy="30" r="8"/>
+          <path class="ln" pathLength="1" style="--d:7" d="M132 22 L134 15"/>
+          <path class="pc tint-g" style="--d:7" d="M135 18 C 140 12, 146 14, 147 16 C 143 20, 138 20, 135 18 Z"/>
+          <path class="pc gold" style="--d:8" d="M44 26 L46 31 L51.5 31 L47 34.5 L49 40 L44 36.5 L39 40 L41 34.5 L36.5 31 L42 31 Z"/>
+        </svg>
+        <span class="new">New!</span>
+        <span class="name">Doodle Worm</span>
+        <span class="desc">Steer a hungry pencil worm to the apples. It grows with every bite, so don’t bump into yourself!</span>
+        <span class="meta"><span>Arcade</span><span>1 or 2 players</span></span>
+        <span class="play">Play Doodle Worm →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="slide.html" style="--n:2; --tilt:-1.1deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <rect class="pc tile" style="--d:0" x="27" y="6" width="34" height="34" rx="4"/><rect class="pc tile" style="--d:1" x="63" y="6" width="34" height="34" rx="4"/><rect class="pc tile" style="--d:2" x="99" y="6" width="34" height="34" rx="4"/>
+          <rect class="pc tile" style="--d:3" x="27" y="43" width="34" height="34" rx="4"/><rect class="pc tile" style="--d:4" x="63" y="43" width="34" height="34" rx="4"/><rect class="gap" x="99" y="43" width="34" height="34" rx="4"/>
+          <rect class="pc tile" style="--d:5" x="27" y="80" width="34" height="34" rx="4"/><rect class="pc tile" style="--d:6" x="63" y="80" width="34" height="34" rx="4"/><rect class="pc tile" style="--d:7" x="99" y="80" width="34" height="34" rx="4"/>
+          <text class="lt pc" style="--d:1" x="44" y="28">1</text><text class="lt pc" style="--d:2" x="80" y="28">2</text><text class="lt pc" style="--d:3" x="116" y="28">3</text>
+          <text class="lt pc" style="--d:4" x="44" y="65">4</text><text class="lt pc" style="--d:5" x="80" y="65">5</text>
+          <text class="lt pc" style="--d:6" x="44" y="102">7</text><text class="lt pc" style="--d:7" x="80" y="102">8</text><text class="lt pc" style="--d:8" x="116" y="102">6</text>
+          <path class="ln mo" pathLength="1" style="--d:9" d="M144 100 C 152 86, 152 72, 142 62 M136 66 L142 61 L146 68"/>
+        </svg>
+        <span class="new">New!</span>
+        <span class="name">Picture Slide</span>
+        <span class="desc">A page of doodles has been mixed up. Slide the tiles back into place in as few moves as you can.</span>
+        <span class="meta"><span>Puzzle</span><span>1 or 2 players</span></span>
+        <span class="play">Play Picture Slide →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="tune.html" style="--n:3; --tilt:.6deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <rect class="pc pad tint-b" style="--d:0" x="41" y="18" width="38" height="38" rx="10"/>
+          <rect class="pc pad tint-r" style="--d:1" x="83" y="18" width="38" height="38" rx="10"/>
+          <rect class="pc pad gold" style="--d:2" x="41" y="60" width="38" height="38" rx="10"/>
+          <rect class="pc pad tint-g" style="--d:3" x="83" y="60" width="38" height="38" rx="10"/>
+          <path class="ln mx" pathLength="1" style="--d:4" d="M60 27 C 64 33, 68 37, 68 41 A 8 8 0 0 1 52 41 C 52 37, 56 33, 60 27 Z"/>
+          <path class="ln mo" pathLength="1" style="--d:5" d="M102 47 C 92 41, 89 34, 92 30 C 95 26, 100 28, 102 32 C 104 28, 109 26, 112 30 C 115 34, 112 41, 102 47 Z"/>
+          <path class="ln" pathLength="1" style="--d:6" d="M60 68 L63 76 L71 76 L65 81 L67 89 L60 84 L53 89 L55 81 L49 76 L57 76 Z"/>
+          <text class="q pc" style="--d:8" x="140" y="40">♪</text><text class="q pc" style="--d:9" x="22" y="96">♫</text>
+        </svg>
+        <span class="new">New!</span>
+        <span class="name">Copy the Tune</span>
+        <span class="desc">Four coloured pads play a tune that keeps on growing. Watch, listen, and play it back!</span>
+        <span class="meta"><span>Memory</span><span>Music</span><span>1 or 2 players</span></span>
+        <span class="play">Play Copy the Tune →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="word-search.html" style="--n:4; --tilt:-.8deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <rect class="pc cap" style="--d:6" x="29" y="16" width="62" height="20" rx="10"/>
+          <rect class="pc capb" style="--d:8" x="49" y="62" width="62" height="20" rx="10"/>
+          <text class="lt" x="40" y="31">C</text><text class="lt" x="60" y="31">A</text><text class="lt" x="80" y="31">T</text><text class="lt" x="100" y="31">S</text><text class="lt" x="120" y="31">O</text>
+          <text class="lt" x="40" y="54">B</text><text class="lt" x="60" y="54">U</text><text class="lt" x="80" y="54">G</text><text class="lt" x="100" y="54">E</text><text class="lt" x="120" y="54">L</text>
+          <text class="lt" x="40" y="77">K</text><text class="lt" x="60" y="77">O</text><text class="lt" x="80" y="77">W</text><text class="lt" x="100" y="77">L</text><text class="lt" x="120" y="77">N</text>
+          <text class="lt" x="40" y="100">X</text><text class="lt" x="60" y="100">D</text><text class="lt" x="80" y="100">O</text><text class="lt" x="100" y="100">G</text><text class="lt" x="120" y="100">M</text>
+        </svg>
+        <span class="new">New!</span>
+        <span class="name">Word Search</span>
+        <span class="desc">Find the words hidden in a grid of letters. Little pictures next to each word help with the reading.</span>
+        <span class="meta"><span>Words</span><span>Beat the clock</span><span>1 or 2 players</span></span>
+        <span class="play">Play Word Search →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="space-doodles.html" style="--n:5; --tilt:-.9deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln mx" pathLength="1" style="--d:0" d="M80 72 C 87 78, 88 90, 86 100 L 74 100 C 72 90, 73 78, 80 72 Z"/>
           <path class="ln" pathLength="1" style="--d:1" d="M74 92 L 68 102 L 74 100 M86 92 L 92 102 L 86 100"/>
@@ -109,7 +207,6 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
           <path class="pc gold" style="--d:6" d="M126 58 L129 66 L138 66 L131 71 L134 80 L126 75 L118 80 L121 71 L114 66 L123 66 Z"/>
           <text class="q pc" style="--d:7" x="122" y="30">POP!</text>
         </svg>
-        <span class="new">New!</span>
         <span class="name">Space Doodles</span>
         <span class="desc">Fly a pen-drawn rocket through a sky of doodles. Dodge the ink, catch the stars and see how far you get.</span>
         <span class="meta"><span>Arcade</span><span>1 or 2 players</span></span>
@@ -117,7 +214,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="mancala.html" style="--n:1; --tilt:.5deg">
+      <a class="card" href="mancala.html" style="--n:6; --tilt:.5deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <rect class="pc mboard" style="--d:0" x="10" y="26" width="140" height="68" rx="30"/>
           <rect class="pc mpit" style="--d:1" x="17" y="36" width="22" height="48" rx="11"/>
@@ -133,7 +230,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="drawing.html" style="--n:2; --tilt:-.5deg" aria-label="What Am I Drawing? A pencil draws a picture one piece at a time; guess what it will be before your turns run out.">
+      <a class="card" href="drawing.html" style="--n:7; --tilt:-.5deg" aria-label="What Am I Drawing? A pencil draws a picture one piece at a time; guess what it will be before your turns run out.">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln" pathLength="1" style="--d:0" d="M60 62 a24 24 0 1 0 48 0 a24 24 0 1 0 -48 0"/>
           <path class="ln" pathLength="1" style="--d:2" d="M65 48 L66 24 L81 40"/>
@@ -150,7 +247,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="ox.html" style="--n:3; --tilt:-1.4deg">
+      <a class="card" href="ox.html" style="--n:8; --tilt:-1.4deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln" pathLength="1" style="--d:0" d="M66 14 C 65 45, 67 75, 66 106"/>
           <path class="ln" pathLength="1" style="--d:1" d="M95 13 C 96 44, 94 76, 95 107"/>
@@ -168,7 +265,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="four-in-a-row.html" style="--n:4; --tilt:1.1deg">
+      <a class="card" href="four-in-a-row.html" style="--n:9; --tilt:1.1deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln" pathLength="1" style="--d:0" d="M31 12 C 30 50, 32 80, 31 106"/>
           <path class="ln" pathLength="1" style="--d:1" d="M129 12 C 130 50, 128 80, 129 106"/>
@@ -192,7 +289,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="checkers.html" style="--n:5; --tilt:-.7deg">
+      <a class="card" href="checkers.html" style="--n:10; --tilt:-.7deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <rect class="hatch" x="44" y="14" width="18" height="18"/><rect class="hatch" x="80" y="14" width="18" height="18"/><rect class="hatch" x="116" y="14" width="18" height="18"/>
           <rect class="hatch" x="26" y="32" width="18" height="18"/><rect class="hatch" x="62" y="32" width="18" height="18"/><rect class="hatch" x="98" y="32" width="18" height="18"/>
@@ -215,7 +312,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="dots-and-boxes.html" style="--n:6; --tilt:.9deg">
+      <a class="card" href="dots-and-boxes.html" style="--n:11; --tilt:.9deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="tint-b" d="M30 16 L56 16 L56 42 L30 42 Z"/>
           <path class="tint-r" d="M82 42 L108 42 L108 68 L82 68 Z"/>
@@ -237,7 +334,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="reversi.html" style="--n:7; --tilt:-1.1deg">
+      <a class="card" href="reversi.html" style="--n:12; --tilt:-1.1deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln" pathLength="1" style="--d:0" d="M35 15 L125 15 M35 45 L125 45 M35 75 L125 75 M35 105 L125 105"/>
           <path class="ln" pathLength="1" style="--d:1" d="M35 15 L35 105 M65 15 L65 105 M95 15 L95 105 M125 15 L125 105"/>
@@ -256,7 +353,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="memory.html" style="--n:8; --tilt:.6deg">
+      <a class="card" href="memory.html" style="--n:13; --tilt:.6deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <g class="pc" style="--d:0"><rect class="cardb" x="24" y="10" width="46" height="48" rx="5" transform="rotate(-4 47 34)"/><path class="gold" d="M47 18 L51 29 L62 30 L54 37 L57 48 L47 42 L37 48 L40 37 L32 30 L43 29 Z"/></g>
           <g class="pc" style="--d:1"><rect class="cardb" x="88" y="10" width="46" height="48" rx="5" transform="rotate(3 111 34)"/><text class="q" x="111" y="42">?</text></g>
@@ -270,7 +367,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="sea-battle.html" style="--n:9; --tilt:-.8deg">
+      <a class="card" href="sea-battle.html" style="--n:14; --tilt:-.8deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <rect class="sea" x="30" y="10" width="100" height="100" rx="3"/>
           <path class="gridl" d="M50 10 V110 M70 10 V110 M90 10 V110 M110 10 V110 M30 30 H130 M30 50 H130 M30 70 H130 M30 90 H130"/>
@@ -289,7 +386,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="snowman.html" style="--n:10; --tilt:1deg">
+      <a class="card" href="snowman.html" style="--n:15; --tilt:1deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <g class="pc" style="--d:0"><circle class="snow" cx="48" cy="84" r="22"/><circle class="coal" cx="48" cy="76" r="2"/><circle class="coal" cx="48" cy="86" r="2"/></g>
           <g class="pc" style="--d:1"><circle class="snow" cx="48" cy="48" r="15"/><circle class="coal" cx="43" cy="45" r="1.8"/><circle class="coal" cx="53" cy="45" r="1.8"/><path class="carrot" d="M48 49 L62 52 L48 54 Z"/></g>
@@ -305,7 +402,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="snakes-and-ladders.html" style="--n:11; --tilt:-1.2deg">
+      <a class="card" href="snakes-and-ladders.html" style="--n:16; --tilt:-1.2deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <rect class="sq-t" x="30" y="10" width="20" height="20"/><rect class="sq-t" x="70" y="10" width="20" height="20"/><rect class="sq-t" x="110" y="10" width="20" height="20"/>
           <rect class="sq-t" x="50" y="30" width="20" height="20"/><rect class="sq-t" x="90" y="30" width="20" height="20"/>

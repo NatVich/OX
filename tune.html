@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Copy the Tune</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Four coloured pads play a tune that grows one note at a time. Listen, watch, and play it back. */
+.tunewrap { position: relative; width: min(100%, 56vh); aspect-ratio: 1; margin: 0 auto; }
+.pads { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; }
+.pad {
+  --c: var(--x);
+  display: grid; place-items: center; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  background: color-mix(in srgb, var(--c) 16%, var(--card)); border: 3px solid var(--c); border-radius: 34px;
+  transition: background-color .12s, transform .12s, box-shadow .12s;
+}
+.pad:nth-child(1) { border-bottom-right-radius: 12px; }
+.pad:nth-child(2) { --c: var(--o); border-bottom-left-radius: 12px; }
+.pad:nth-child(3) { --c: var(--gold-edge); border-top-right-radius: 12px; }
+.pad:nth-child(4) { --c: var(--leaf); border-top-left-radius: 12px; }
+.pad:nth-child(3) { background: color-mix(in srgb, var(--gold) 30%, var(--card)); }
+.pad svg { width: 52%; height: 52%; overflow: visible; }
+.pad path { fill: none; stroke: var(--c); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; transition: stroke .12s; }
+.pad.lit { background: var(--c); transform: scale(1.04); box-shadow: 0 0 0 7px color-mix(in srgb, var(--c) 30%, transparent); }
+.pad:nth-child(3).lit { background: var(--gold); }
+.pad.lit path { stroke: var(--paper); }
+.pad:nth-child(3).lit path { stroke: var(--gold-edge); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pad:nth-child(3) { --c: var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--card)); } }
+:root[data-theme="dark"] .pad:nth-child(3) { --c: var(--gold); background: color-mix(in srgb, var(--gold) 14%, var(--card)); }
+:root .pad:nth-child(3).lit { background: var(--gold); }
+.pad:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.pad.nope { animation: nope .35s ease-in-out; }
+.hub {
+  position: absolute; left: 39%; top: 39%; width: 22%; aspect-ratio: 1; box-sizing: border-box; border-radius: 50%;
+  display: grid; place-items: center; background: var(--paper); border: 3px solid var(--line); pointer-events: none;
+  font: clamp(1.6rem, 7vw, 2.4rem)/1 var(--font-hand); font-variant-numeric: tabular-nums;
+}
+.hub.bump { animation: bump .5s var(--spring); }
+#board.shrug { animation: shrug .6s ease-in-out; }
+</style>
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Copy</span> <span>the</span> <span>Tune</span></h1>
+  </div>
+  <div class="score" id="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Score</span><span class="n" id="n-b">–</span></div>
+    <div class="sd" id="score-d"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Best</span><span class="n" id="n-r">–</span></div>
+  </div>
+  <div class="tunewrap" id="board">
+    <div class="pads" id="pads">
+      <button class="pad" type="button" data-i="0" aria-label="Blue drop (key 1)"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 14C62 34 76 48 76 64A26 26 0 0 1 24 64C24 48 38 34 50 14Z"/><path d="M38 62a12 12 0 0 0 10 12"/></svg></button>
+      <button class="pad" type="button" data-i="1" aria-label="Red heart (key 2)"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 84C20 64 10 44 20 29C30 15 45 20 50 34C55 20 70 15 80 29C90 44 80 64 50 84Z"/></svg></button>
+      <button class="pad" type="button" data-i="2" aria-label="Yellow star (key 3)"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 12L60 38L88 39L66 56L74 84L50 68L26 84L34 56L12 39L40 38Z"/></svg></button>
+      <button class="pad" type="button" data-i="3" aria-label="Green leaf (key 4)"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M20 80C20 42 44 20 84 18C84 56 60 80 20 80Z"/><path d="M20 80L62 40"/></svg></button>
+    </div>
+    <div class="hub" id="hub" aria-hidden="true"></div>
+    <div class="overlay" id="overlay">
+      <span class="ov-disc" id="ov-disc" hidden></span>
+      <p class="ov-title" id="ov-title"></p>
+      <p class="ov-big" id="ov-big" hidden></p>
+      <p class="ov-text" id="ov-text"></p>
+      <button class="btn go" id="ov-btn" type="button">Start</button>
+    </div>
+  </div>
+  <p class="gamebar" id="bar" aria-live="polite"></p>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Players">
+      <button id="mode-1p" type="button" aria-pressed="true">1 player</button>
+      <button id="mode-2p" type="button" aria-pressed="false">2 players</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level">
+      <div class="seg" role="group" aria-label="Level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Watch and listen as the pads play a tune. Then play it back by tapping the pads in the same order, or press keys 1 to 4. Each time you get it right, the tune grows by one note. How long a tune can you remember? With 2 players, take turns: the longer tune wins.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const LEVELS = {
+    easy: { ms: 650, chances: 1, note: 'Easy: a slow tune, and one second chance if you slip.' },
+    medium: { ms: 480, chances: 0, note: 'Medium: a quicker tune.' },
+    hard: { ms: 340, chances: 0, note: 'Hard: a fast tune. Watch closely!' }
+  };
+  const FREQ = [392, 523, 659, 784];
+  const pads = [...document.querySelectorAll('.pad')], hub = $('hub'), bar = $('bar');
+  let run = null, L = LEVELS.medium;
+
+  const later = (fn, ms) => { const me = run; run.timers.push(setTimeout(() => { if (run === me) fn(); }, ms)); };
+  function light(i, ms) {
+    const p = pads[i];
+    p.classList.add('lit');
+    K.note(FREQ[i], Math.min(.5, ms / 1000 + .05));
+    clearTimeout(p._off);
+    p._off = setTimeout(() => p.classList.remove('lit'), ms);
+  }
+  function say(text) {
+    const two = api.P.mode === '2p';
+    bar.innerHTML = (two && run ? `<span class="${run.who}">${api.NAME[run.who]}</span>: ` : '') + text;
+  }
+  const gap = () => L.ms * Math.max(.65, 1 - .03 * (run.seq.length - 1));
+
+  function grow() {
+    run.seq.push(Math.floor(Math.random() * 4));
+    hub.textContent = run.seq.length;
+    K.replay(hub, 'bump');
+    play();
+  }
+  function play() {
+    run.phase = 'listen'; run.pos = 0;
+    say('Listen…');
+    const g = gap();
+    run.seq.forEach((i, k) => later(() => light(i, g * .7), 450 + k * g));
+    later(() => { run.phase = 'you'; say('Your turn!'); }, 450 + run.seq.length * g);
+  }
+  function press(i) {
+    if (!run || !api.playing()) return;
+    if (run.phase !== 'you') { if (run.phase === 'listen') K.replay(pads[i], 'nope'); return; }
+    light(i, 220);
+    if (i === run.seq[run.pos]) {
+      run.pos++;
+      if (run.pos === run.seq.length) {
+        run.best = run.seq.length;
+        api.live(run.best);
+        run.phase = 'wait';
+        say(K.rand(['Well done!', 'Yes!', 'Perfect!', 'You got it!']));
+        later(grow, 800);
+      }
+      return;
+    }
+    // A wrong note
+    K.sfx('nope');
+    $('board').classList.remove('shrug'); void $('board').offsetWidth; $('board').classList.add('shrug');
+    if (run.chances > 0) {
+      run.chances--; run.phase = 'wait';
+      say('Oops! Listen again…');
+      later(play, 1100);
+      return;
+    }
+    run.phase = 'done';
+    const right = run.seq[run.pos], best = run.best;
+    say('Oh no! It was this one.');
+    later(() => light(right, 600), 500);
+    later(() => api.finish(best, { success: false, title: best ? 'Nice try!' : 'Oops!', text: `You copied a tune ${best} note${best === 1 ? '' : 's'} long.` }), 1500);
+  }
+  for (const p of pads) {
+    p.addEventListener('pointerdown', e => { if (e.button === 0 || e.pointerType !== 'mouse') press(+p.dataset.i); });
+    p.addEventListener('click', e => { if (e.detail === 0) press(+p.dataset.i); });   // Enter or Space
+  }
+  document.addEventListener('keydown', e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = '1234'.indexOf(e.key);
+    if (k >= 0 && api.playing()) { e.preventDefault(); press(k); }
+  });
+
+  function stop() { if (run) run.timers.forEach(clearTimeout); run = null; for (const p of pads) p.classList.remove('lit'); }
+  const api = K.challenge({
+    key: 'tune-game-v1', levels: LEVELS, better: 'high', measure: 'Longest tune',
+    intro: { title: 'Copy the Tune', text: 'Watch the pads light up and listen to the tune. Then play it back!' },
+    intro2: 'Take turns copying a tune that keeps growing. The longer tune wins.',
+    start(who, level) {
+      stop();
+      L = LEVELS[level];
+      run = { who, seq: [], pos: 0, phase: 'wait', chances: L.chances, best: 0, timers: [] };
+      api.live(0);
+      say('Get ready…');
+      later(grow, 500);
+    },
+    stop,
+    idle() { stop(); hub.textContent = '♪'; bar.textContent = ''; }
+  });
+  api.ready();
+  if (/[?&]selftest\b/.test(location.search)) window.TuneTest = { api, get run() { return run; }, press };
+})();
+</script>

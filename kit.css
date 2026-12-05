@@ -137,6 +137,35 @@ main.erasing .status { opacity: 0; transition: opacity .25s; }
 .level-note { margin: 0; font-size: .85rem; color: var(--muted); text-align: center; text-wrap: balance; }
 .level-note.swap { animation: swap .3s ease-out; }
 .hint { text-align: center; font-size: .85rem; line-height: 1.5; color: var(--muted); margin: 0; text-wrap: balance; }
+/* Start, turn and result screens laid over a play area */
+.overlay {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px; box-sizing: border-box; text-align: center; border-radius: 10px;
+  background: color-mix(in srgb, var(--paper) 82%, transparent); animation: say .3s ease-out;
+}
+.ov-disc { width: 3.6rem; height: 3.6rem; animation: pop .45s var(--spring) both; }
+.ov-disc svg { width: 100%; height: 100%; display: block; }
+.ov-title { margin: 0; font-family: var(--font-hand); font-size: clamp(1.8rem, 7vw, 2.6rem); line-height: 1.05; text-wrap: balance; }
+.ov-big { margin: 0; font-family: var(--font-hand); font-size: clamp(2.6rem, 11vw, 3.6rem); line-height: 1; color: var(--x); font-variant-numeric: tabular-nums; animation: pop .5s var(--spring) .15s both; }
+.ov-text { margin: 0; max-width: 30ch; font-size: .95rem; line-height: 1.45; color: var(--muted); text-wrap: balance; }
+.btn.go { background: var(--x); border-color: var(--x); color: var(--paper); font-size: 1.15rem; padding: 12px 28px; }
+.btn.go.red { background: var(--o); border-color: var(--o); }
+.btn.go:focus-visible { outline-offset: 3px; }
+.playbar { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+.score.solo .sb { color: var(--ink); }
+.score.solo .sr { color: var(--gold-edge); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .score.solo .sr { color: var(--gold); } }
+:root[data-theme="dark"] .score.solo .sr { color: var(--gold); }
+.gamebar { margin: 0; min-height: 1.5em; text-align: center; font-family: var(--font-hand); font-size: 1.45rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.gamebar .b { color: var(--x); } .gamebar .r { color: var(--o); }
+
+/* Pen-drawn pictures shared by several games */
+.pic path { fill: none; stroke: var(--line); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.pic path.r { stroke: var(--o); } .pic path.b { stroke: var(--x); } .pic path.o { stroke: var(--carrot); }
+.pic path.l { stroke: var(--leaf); } .pic path.y { stroke: var(--gold); stroke-width: 6; } .pic path.w { stroke: var(--gold-edge); }
+.pic path.m { stroke: var(--muted); stroke-width: 3.5; }
+
 #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 
 @keyframes ink { to { stroke-dashoffset: 0; } }

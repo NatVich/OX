@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pencil Maze</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Draw a pencil line through a freshly made maze, from the dot to the star, against the clock. */
+.mazewrap { position: relative; width: min(100%, 62vh); aspect-ratio: 1; margin: 0 auto; }
+#maze { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
+#maze .walls { fill: none; stroke: var(--line); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#maze .trail { fill: none; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+#maze .b { stroke: var(--x); } #maze .r { stroke: var(--o); }
+#maze .head { stroke: var(--paper); stroke-width: 4; transform-box: fill-box; transform-origin: center; }
+#maze .head.b { fill: var(--x); } #maze .head.r { fill: var(--o); }
+#maze .head.wait { animation: pulse 1.3s ease-in-out infinite; }
+#maze .head.nope { animation: nope .4s ease-in-out; }
+#maze .home { fill: none; stroke-width: 4; stroke-dasharray: 5 6; opacity: .6; }
+#maze .goal { fill: var(--gold); stroke: var(--gold-edge); stroke-width: 3; stroke-linejoin: round; transform-box: fill-box; transform-origin: center; animation: bob 2.4s ease-in-out infinite; }
+#maze .goal.party { animation: party .5s ease-in-out 3; }
+#maze .idle { opacity: .35; }
+</style>
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Pencil</span> <span>Maze</span></h1>
+  </div>
+  <div class="score" id="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Score</span><span class="n" id="n-b">–</span></div>
+    <div class="sd" id="score-d"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Best</span><span class="n" id="n-r">–</span></div>
+  </div>
+  <div class="mazewrap" id="board">
+    <svg id="maze" role="img" aria-label="A maze. Draw a line from the dot to the star."></svg>
+    <div class="overlay" id="overlay">
+      <span class="ov-disc" id="ov-disc" hidden></span>
+      <p class="ov-title" id="ov-title"></p>
+      <p class="ov-big" id="ov-big" hidden></p>
+      <p class="ov-text" id="ov-text"></p>
+      <button class="btn go" id="ov-btn" type="button">Start</button>
+    </div>
+  </div>
+  <p class="gamebar" id="bar" aria-live="polite"></p>
+  <div class="playbar"><button class="btn" id="pause" type="button" aria-disabled="true">Pause</button></div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Players">
+      <button id="mode-1p" type="button" aria-pressed="true">1 player</button>
+      <button id="mode-2p" type="button" aria-pressed="false">2 players</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level">
+      <div class="seg" role="group" aria-label="Level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Put your finger on the dot and draw a path to the gold star without crossing a wall. Slide back along your line to rub it out. You can use the arrow keys too. The clock starts when you first move. With 2 players, you take turns on the same maze from opposite corners, and the quicker time wins. Press P to pause.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  const CELL = 40;
+  const LEVELS = {
+    easy: { n: 7, note: 'Easy: a small maze, 7 squares across.' },
+    medium: { n: 11, note: 'Medium: a bigger maze, 11 squares across.' },
+    hard: { n: 15, note: 'Hard: a giant maze, 15 squares across, with lots of dead ends.' }
+  };
+  const svg = $('maze'), bar = $('bar');
+  const fmt = v => v < 60 ? v.toFixed(1) + 's' : `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+  let M = null, run = null, raf = 0, lastStep = 0;
+
+  // ---- Make a maze: a random walk that backs up from dead ends, knocking down walls as it goes ----
+  function generate(n) {
+    const grid = () => Array.from({ length: n }, () => Array(n).fill(true));
+    const right = grid(), down = grid(), seen = Array.from({ length: n }, () => Array(n).fill(false));
+    const stack = [[0, 0]];
+    seen[0][0] = true;
+    while (stack.length) {
+      const [c, r] = stack[stack.length - 1];
+      const next = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < n && y < n && !seen[y][x]);
+      if (!next.length) { stack.pop(); continue; }
+      const [x, y] = K.rand(next);
+      if (x > c) right[r][c] = false; else if (x < c) right[r][x] = false; else if (y > r) down[r][c] = false; else down[y][c] = false;
+      seen[y][x] = true;
+      stack.push([x, y]);
+    }
+    // A little wobble at every corner so the walls look hand-drawn.
+    const jit = Array.from({ length: (n + 1) * (n + 1) }, () => [(Math.random() - .5) * 3.2, (Math.random() - .5) * 3.2]);
+    return { n, right, down, jit };
+  }
+  const isOpen = (c, r, x, y) => {
+    if (x < 0 || y < 0 || x >= M.n || y >= M.n) return false;
+    if (x === c + 1 && y === r) return !M.right[r][c];
+    if (x === c - 1 && y === r) return !M.right[r][x];
+    if (y === r + 1 && x === c) return !M.down[r][c];
+    if (y === r - 1 && x === c) return !M.down[y][c];
+    return false;
+  };
+
+  // ---- Drawing ----
+  function wallPath() {
+    const n = M.n, pt = (i, j) => { const [a, b] = M.jit[j * (n + 1) + i]; return `${(i * CELL + a).toFixed(1)} ${(j * CELL + b).toFixed(1)}`; };
+    let d = '';
+    for (let j = 0; j <= n; j++) {          // horizontal walls, joined into long strokes
+      let open = false;
+      for (let c = 0; c < n; c++) {
+        const wall = j === 0 || j === n || M.down[j - 1][c];
+        if (wall && !open) { d += `M${pt(c, j)}`; open = true; }
+        if (wall) d += `L${pt(c + 1, j)}`; else open = false;
+      }
+    }
+    for (let i = 0; i <= n; i++) {          // vertical walls
+      let open = false;
+      for (let r = 0; r < n; r++) {
+        const wall = i === 0 || i === n || M.right[r][i - 1];
+        if (wall && !open) { d += `M${pt(i, r)}`; open = true; }
+        if (wall) d += `L${pt(i, r + 1)}`; else open = false;
+      }
+    }
+    return d;
+  }
+  const mid = v => v * CELL + CELL / 2;
+  function star(cx, cy, R) {
+    let d = '';
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? R * .45 : R;
+      d += (k ? 'L' : 'M') + (cx + Math.cos(a) * rr).toFixed(1) + ' ' + (cy + Math.sin(a) * rr).toFixed(1);
+    }
+    return d + 'Z';
+  }
+  function drawMaze(idle) {
+    const S = M.n * CELL;
+    svg.setAttribute('viewBox', `-6 -6 ${S + 12} ${S + 12}`);
+    let h = `<path class="walls${idle ? ' idle' : ''}" d="${wallPath()}"/>`;
+    if (run) {
+      const p = run.who, [sc, sr] = run.start, [gc, gr] = run.goal;
+      h += `<circle class="home ${p}" cx="${mid(sc)}" cy="${mid(sr)}" r="14"/>`
+        + `<path class="goal" id="goal" d="${star(mid(gc), mid(gr), 15)}"/>`
+        + `<path class="trail ${p}" id="trail"/><circle class="head ${p} wait" id="head" r="10"/>`;
+    }
+    svg.innerHTML = h;
+    if (run) drawTrail();
+  }
+  function drawTrail() {
+    const t = run.trail, [hc, hr] = t[t.length - 1];
+    $('trail').setAttribute('d', t.length > 1 ? 'M' + t.map(([c, r]) => `${mid(c)} ${mid(r)}`).join('L') : '');
+    $('head').setAttribute('cx', mid(hc)); $('head').setAttribute('cy', mid(hr));
+  }
+  function showBar() {
+    if (!run) { bar.textContent = ''; return; }
+    const two = api.P.mode === '2p';
+    const who = two ? `<span class="${run.who}">${api.NAME[run.who]}</span>: ` : '';
+    bar.innerHTML = run.t0 == null && !run.acc ? `${who}start at the dot!` : `${who}${fmt(elapsed())}`;
+  }
+
+  // ---- The clock ----
+  const elapsed = () => (run.acc + (run.t0 != null ? performance.now() - run.t0 : 0)) / 1000;
+  function tick() {
+    if (!run || run.t0 == null) return;
+    showBar(); api.live(elapsed());
+    raf = requestAnimationFrame(tick);
+  }
+  function startClock() {
+    if (run.t0 != null || run.done) return;
+    run.t0 = performance.now();
+    $('head').classList.remove('wait');
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+  }
+  function stopClock() {
+    if (run && run.t0 != null) { run.acc += performance.now() - run.t0; run.t0 = null; }
+    cancelAnimationFrame(raf);
+  }
+
+  // ---- Moving the pencil ----
+  const at = (c, r) => run.trail.findIndex(([x, y]) => x === c && y === r);
+  function step(c, r) {
+    const t = run.trail, [hc, hr] = t[t.length - 1];
+    if (!isOpen(hc, hr, c, r)) return false;
+    const i = at(c, r);
+    if (i >= 0) t.length = i + 1; else t.push([c, r]);
+    startClock();
+    return true;
+  }
+  function moved() {
+    drawTrail();
+    const now = performance.now();
+    if (now - lastStep > 70) { K.sfx('step'); lastStep = now; }
+    const [hc, hr] = run.trail[run.trail.length - 1];
+    if (hc === run.goal[0] && hr === run.goal[1]) arrive();
+  }
+  function arrive() {
+    run.done = true;
+    stopClock();
+    const v = Math.max(.1, Math.round(elapsed() * 10) / 10);
+    showBar(); api.live(v);
+    K.replay($('goal'), 'party'); $('goal').classList.add('party');
+    K.sfx('right');
+    const me = run;
+    setTimeout(() => run === me && api.finish(v, { text: 'You found the way through the maze!' }), 700);
+  }
+  function nope() {
+    const h = $('head');
+    if (h) { h.classList.remove('nope'); void h.getBoundingClientRect(); h.classList.add('nope'); }
+    K.sfx('nope');
+  }
+  // Walk the pencil towards a square, one step at a time, for quick finger movements.
+  function towards(c, r) {
+    let movedAny = false;
+    for (let guard = 0; guard < 60 && !run.done; guard++) {
+      const t = run.trail, [hc, hr] = t[t.length - 1];
+      if (hc === c && hr === r) break;
+      const i = at(c, r);
+      if (i >= 0) { t.length = i + 1; movedAny = true; break; }
+      const dc = Math.sign(c - hc), dr = Math.sign(r - hr);
+      const tries = Math.abs(c - hc) >= Math.abs(r - hr) ? [[hc + dc, hr], [hc, hr + dr]] : [[hc, hr + dr], [hc + dc, hr]];
+      if (!tries.some(([x, y]) => (x !== hc || y !== hr) && step(x, y))) break;
+      movedAny = true;
+    }
+    if (movedAny) moved();
+  }
+  function cellAt(e) {
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return [Math.floor(p.x / CELL), Math.floor(p.y / CELL)];
+  }
+  let dragging = false;
+  svg.addEventListener('pointerdown', e => {
+    if (!run || run.done || !api.playing()) return;
+    const [c, r] = cellAt(e), t = run.trail, [hc, hr] = t[t.length - 1];
+    const i = at(c, r);
+    if (i >= 0) { if (i < t.length - 1) { t.length = i + 1; moved(); } }
+    else if (Math.abs(c - hc) + Math.abs(r - hr) === 1 && isOpen(hc, hr, c, r)) { step(c, r); moved(); }
+    else { nope(); return; }
+    dragging = true;
+    svg.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!dragging || !run || run.done || !api.playing()) return;
+    const [c, r] = cellAt(e);
+    if (c < 0 || r < 0 || c >= M.n || r >= M.n) return;
+    towards(c, r);
+  });
+  const lift = () => { dragging = false; };
+  svg.addEventListener('pointerup', lift);
+  svg.addEventListener('pointercancel', lift);
+  const DIRS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+  document.addEventListener('keydown', e => {
+    const d = DIRS[e.key];
+    if (!d || !run || run.done || !api.playing()) return;
+    e.preventDefault();
+    const t = run.trail, [hc, hr] = t[t.length - 1];
+    if (step(hc + d[0], hr + d[1])) moved(); else nope();
+  });
+
+  // ---- The shared start, turn and results flow ----
+  let mazeRound = -1;
+  const api = K.challenge({
+    key: 'maze-game-v1', levels: LEVELS, better: 'low', measure: 'Time', fmt,
+    intro: { title: 'Pencil Maze', text: 'Draw a line from the dot to the star without crossing any walls. The clock starts when you move!' },
+    intro2: 'You both get the same maze, starting from opposite corners. The quicker time wins.',
+    start(who, level, info) {
+      if (info.first || mazeRound !== info.round || !M || M.n !== LEVELS[level].n) { M = generate(LEVELS[level].n); mazeRound = info.round; }
+      const a = [0, 0], b = [M.n - 1, M.n - 1];
+      run = { who, start: who === 'r' && api.P.mode === '2p' ? b : a, goal: who === 'r' && api.P.mode === '2p' ? a : b, trail: [], t0: null, acc: 0, done: false };
+      run.trail = [run.start];
+      drawMaze(false); showBar();
+    },
+    stop() { stopClock(); run = null; },
+    idle() { stopClock(); run = null; M = generate(LEVELS[api ? api.P.level : 'medium'].n); drawMaze(true); showBar(); },
+    pause(on) {
+      if (!run) return;
+      if (on) { stopClock(); run.paused = true; }
+      else { run.paused = false; if (run.acc || run.trail.length > 1) { run.t0 = performance.now(); raf = requestAnimationFrame(tick); } }
+    }
+  });
+  api.ready();
+  if (/[?&]selftest\b/.test(location.search)) window.MazeTest = { api, get M() { return M; }, get run() { return run; }, isOpen, step, moved };
+})();
+</script>
