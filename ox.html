@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Graph Paper X O</title>
+<title>X &amp; O</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
@@ -598,7 +598,10 @@ main.erasing svg.win, main.erasing .status { opacity: 0; transition: opacity .25
   $('mode-2p').addEventListener('click', () => setMode('2p'));
   $('mode-cpu').addEventListener('click', () => setMode('cpu'));
   for (const l of ['easy', 'medium', 'hard']) $('lvl-' + l).addEventListener('click', () => setLevel(l));
-  $('sound').addEventListener('click', () => { S.sound = !S.sound; renderSound(); save(); sfx('X'); });
+  $('sound').addEventListener('click', () => {
+    S.sound = !S.sound; renderSound(); save(); sfx('X');
+    try { localStorage.setItem('paper-games-sound', JSON.stringify(S.sound)); } catch (e) { /* storage blocked */ }   // same setting as the other games
+  });
 
   // Build a clean state from saved data, filling in anything missing or from an older version.
   function normalize(d) {
@@ -624,6 +627,7 @@ main.erasing svg.win, main.erasing .status { opacity: 0; transition: opacity .25
 
   function start(data) {
     S = normalize(data && data.board ? data : loadSaved());
+    try { const shared = JSON.parse(localStorage.getItem('paper-games-sound')); if (typeof shared === 'boolean') S.sound = shared; } catch (e) { /* storage blocked */ }
     render();
     const w0 = winner(S.board);
     if (w0 && !w0.p) scheduleNext();

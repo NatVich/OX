@@ -64,12 +64,14 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
 .preview .rail { fill: none; stroke: var(--gold-edge); stroke-width: 3.5; stroke-linecap: round; }
 .preview .snakeb { fill: none; stroke: var(--leaf); stroke-width: 8; stroke-linecap: round; }
 .preview .snakeh { fill: var(--leaf); }
+.preview .mboard { fill: color-mix(in srgb, var(--gold) 18%, var(--card)); stroke: var(--line); stroke-width: 2.5; }
+.preview .mpit { fill: var(--paper); stroke: var(--line); stroke-width: 2; }
 .preview .tip { fill: #f2d3a2; stroke: var(--line); stroke-width: 1.2; stroke-linejoin: round; }
 .preview .q2 { font-family: var(--font-hand); font-size: 44px; fill: var(--o); text-anchor: middle; }
 .new { position: absolute; top: 14px; right: 14px; font-family: var(--font-hand); font-size: 1.3rem; color: var(--paper); background: var(--o); border-radius: 999px; padding: 2px 12px; transform: rotate(6deg); animation: pop .5s var(--spring) 1s both; }
 /* The newest game gets a wide card across the top */
 @media (min-width: 621px) {
-  .games li.feature { grid-column: 1 / -1; }
+  .games li.feature { grid-column: span 2; }
   .feature .card { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); column-gap: 32px; row-gap: 10px; align-content: center; }
   .feature .preview { grid-row: 1 / span 4; align-self: center; }
   .feature .name { align-self: end; font-size: 2.5rem; }
@@ -91,11 +93,28 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
 
 <main class="home">
   <h1><span>Paper</span> <span>Games</span></h1>
-  <p class="lede">Ten games drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.</p>
+  <p class="lede">Eleven games drawn on graph paper. Play with a friend on one screen, or against the computer. Most games have Easy, Medium and Hard levels.</p>
 
   <ul class="games">
     <li class="feature">
-      <a class="card" href="drawing.html" style="--n:0; --tilt:-.5deg" aria-label="What Am I Drawing? New game. A pencil draws a picture one piece at a time; guess what it will be before your turns run out.">
+      <a class="card" href="mancala.html" style="--n:0; --tilt:.5deg">
+        <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
+          <rect class="pc mboard" style="--d:0" x="10" y="26" width="140" height="68" rx="30"/>
+          <rect class="pc mpit" style="--d:1" x="17" y="36" width="22" height="48" rx="11"/>
+          <rect class="pc mpit" style="--d:1" x="121" y="36" width="22" height="48" rx="11"/>
+          <circle class="pc mpit" style="--d:2" cx="54" cy="46" r="11"/><circle class="pc mpit" style="--d:2" cx="80" cy="46" r="11"/><circle class="pc mpit" style="--d:2" cx="106" cy="46" r="11"/>
+          <circle class="pc mpit" style="--d:3" cx="54" cy="74" r="11"/><circle class="pc mpit" style="--d:3" cx="80" cy="74" r="11"/><circle class="pc mpit" style="--d:3" cx="106" cy="74" r="11"/>
+          <circle class="pc pb" style="--d:0" cx="52" cy="44" r="3.2"/><circle class="pc pr" style="--d:1" cx="57" cy="48" r="3.2"/><circle class="pc pr" style="--d:2" cx="80" cy="42" r="3.2"/><circle class="pc pb" style="--d:3" cx="76" cy="48" r="3.2"/><circle class="pc pb" style="--d:4" cx="84" cy="48" r="3.2"/><circle class="pc pb" style="--d:5" cx="106" cy="45" r="3.2"/><circle class="pc pr" style="--d:6" cx="52" cy="74" r="3.2"/><circle class="pc pb" style="--d:7" cx="80" cy="72" r="3.2"/><circle class="pc pr" style="--d:8" cx="84" cy="77" r="3.2"/><circle class="pc pr" style="--d:9" cx="104" cy="74" r="3.2"/><circle class="pc pb" style="--d:10" cx="108" cy="78" r="3.2"/><circle class="pc pb" style="--d:11" cx="134" cy="56" r="3.2"/><circle class="pc pr" style="--d:12" cx="134" cy="66" r="3.2"/><circle class="pc pb" style="--d:13" cx="130" cy="62" r="3.2"/><circle class="pc pr" style="--d:14" cx="28" cy="60" r="3.2"/>
+        </svg>
+        <span class="new">New!</span>
+        <span class="name">Mancala</span>
+        <span class="desc">Sow seeds around the board, one pit at a time. Land in your store for another turn, or capture the seeds across from you. The player with the most seeds wins.</span>
+        <span class="meta"><span>12 pits, 48 seeds</span><span>Counting game</span></span>
+        <span class="play">Play Mancala →</span>
+      </a>
+    </li>
+    <li>
+      <a class="card" href="drawing.html" style="--n:1; --tilt:-.5deg" aria-label="What Am I Drawing? A pencil draws a picture one piece at a time; guess what it will be before your turns run out.">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln" pathLength="1" style="--d:0" d="M60 62 a24 24 0 1 0 48 0 a24 24 0 1 0 -48 0"/>
           <path class="ln" pathLength="1" style="--d:2" d="M65 48 L66 24 L81 40"/>
@@ -105,7 +124,6 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
           <g class="pc" style="--d:6"><path class="gold" d="M116 70 L140 46 L146 52 L122 76 Z"/><path class="red" d="M140 46 L144 42 L150 48 L146 52 Z"/><path class="tip" d="M110 82 L116 70 L122 76 Z"/></g>
           <text class="q2 pc" style="--d:8" x="134" y="104">?</text>
         </svg>
-        <span class="new">New!</span>
         <span class="name">What Am I Drawing?</span>
         <span class="desc">A pencil draws a picture one piece at a time. Guess what it will be before your turns run out: 7 turns on Easy, 5 on Medium, 3 on Hard.</span>
         <span class="meta"><span>40 pictures</span><span>Guess the drawing</span></span>
@@ -113,7 +131,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="ox.html" style="--n:1; --tilt:-1.4deg">
+      <a class="card" href="ox.html" style="--n:2; --tilt:-1.4deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln" pathLength="1" style="--d:0" d="M66 14 C 65 45, 67 75, 66 106"/>
           <path class="ln" pathLength="1" style="--d:1" d="M95 13 C 96 44, 94 76, 95 107"/>
@@ -131,7 +149,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="four-in-a-row.html" style="--n:2; --tilt:1.1deg">
+      <a class="card" href="four-in-a-row.html" style="--n:3; --tilt:1.1deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln" pathLength="1" style="--d:0" d="M31 12 C 30 50, 32 80, 31 106"/>
           <path class="ln" pathLength="1" style="--d:1" d="M129 12 C 130 50, 128 80, 129 106"/>
@@ -155,7 +173,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="checkers.html" style="--n:3; --tilt:-.7deg">
+      <a class="card" href="checkers.html" style="--n:4; --tilt:-.7deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <rect class="hatch" x="44" y="14" width="18" height="18"/><rect class="hatch" x="80" y="14" width="18" height="18"/><rect class="hatch" x="116" y="14" width="18" height="18"/>
           <rect class="hatch" x="26" y="32" width="18" height="18"/><rect class="hatch" x="62" y="32" width="18" height="18"/><rect class="hatch" x="98" y="32" width="18" height="18"/>
@@ -178,7 +196,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="dots-and-boxes.html" style="--n:4; --tilt:.9deg">
+      <a class="card" href="dots-and-boxes.html" style="--n:5; --tilt:.9deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="tint-b" d="M30 16 L56 16 L56 42 L30 42 Z"/>
           <path class="tint-r" d="M82 42 L108 42 L108 68 L82 68 Z"/>
@@ -200,7 +218,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="reversi.html" style="--n:5; --tilt:-1.1deg">
+      <a class="card" href="reversi.html" style="--n:6; --tilt:-1.1deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <path class="ln" pathLength="1" style="--d:0" d="M35 15 L125 15 M35 45 L125 45 M35 75 L125 75 M35 105 L125 105"/>
           <path class="ln" pathLength="1" style="--d:1" d="M35 15 L35 105 M65 15 L65 105 M95 15 L95 105 M125 15 L125 105"/>
@@ -219,7 +237,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="memory.html" style="--n:6; --tilt:.6deg">
+      <a class="card" href="memory.html" style="--n:7; --tilt:.6deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <g class="pc" style="--d:0"><rect class="cardb" x="24" y="10" width="46" height="48" rx="5" transform="rotate(-4 47 34)"/><path class="gold" d="M47 18 L51 29 L62 30 L54 37 L57 48 L47 42 L37 48 L40 37 L32 30 L43 29 Z"/></g>
           <g class="pc" style="--d:1"><rect class="cardb" x="88" y="10" width="46" height="48" rx="5" transform="rotate(3 111 34)"/><text class="q" x="111" y="42">?</text></g>
@@ -233,7 +251,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="sea-battle.html" style="--n:7; --tilt:-.8deg">
+      <a class="card" href="sea-battle.html" style="--n:8; --tilt:-.8deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <rect class="sea" x="30" y="10" width="100" height="100" rx="3"/>
           <path class="gridl" d="M50 10 V110 M70 10 V110 M90 10 V110 M110 10 V110 M30 30 H130 M30 50 H130 M30 70 H130 M30 90 H130"/>
@@ -252,7 +270,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="snowman.html" style="--n:8; --tilt:1deg">
+      <a class="card" href="snowman.html" style="--n:9; --tilt:1deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <g class="pc" style="--d:0"><circle class="snow" cx="48" cy="84" r="22"/><circle class="coal" cx="48" cy="76" r="2"/><circle class="coal" cx="48" cy="86" r="2"/></g>
           <g class="pc" style="--d:1"><circle class="snow" cx="48" cy="48" r="15"/><circle class="coal" cx="43" cy="45" r="1.8"/><circle class="coal" cx="53" cy="45" r="1.8"/><path class="carrot" d="M48 49 L62 52 L48 54 Z"/></g>
@@ -268,7 +286,7 @@ main.home h1 { font-size: clamp(2.8rem, 9vw, 4.2rem); }
       </a>
     </li>
     <li>
-      <a class="card" href="snakes-and-ladders.html" style="--n:9; --tilt:-1.2deg">
+      <a class="card" href="snakes-and-ladders.html" style="--n:10; --tilt:-1.2deg">
         <svg class="preview" viewBox="0 0 160 120" aria-hidden="true">
           <rect class="sq-t" x="30" y="10" width="20" height="20"/><rect class="sq-t" x="70" y="10" width="20" height="20"/><rect class="sq-t" x="110" y="10" width="20" height="20"/>
           <rect class="sq-t" x="50" y="30" width="20" height="20"/><rect class="sq-t" x="90" y="30" width="20" height="20"/>

@@ -257,9 +257,11 @@ main.erasing .word, main.erasing .clue, main.erasing .tries { opacity: 0; transi
     let clue = '';
     if (S.phase !== 'set' && S.clue) {
       if (cpu && S.level === 'hard' && m < 4 && S.phase === 'guess') clue = '';
-      else clue = `Clue: <b>${S.clue.replace(/[<>&]/g, '')}</b>`;
+      else clue = S.clue;
     }
-    $('clue').innerHTML = clue;
+    const clueEl = $('clue');
+    clueEl.textContent = '';
+    if (clue) { const b = document.createElement('b'); b.textContent = clue; clueEl.append('Clue: ', b); }
     const left = PARTS.length - m;
     $('tries').textContent = S.phase === 'guess' ? (left === 1 ? 'Last try!' : `${left} tries left`) : '';
   }

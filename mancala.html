@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mancala</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Board: two rows of six pits with a store at each end. Seeds drop into the pits one by one. */
+.mancala {
+  position: relative; display: grid; gap: 6px; padding: 10px; box-sizing: border-box;
+  grid-template-columns: 1.15fr repeat(6, minmax(0, 1fr)) 1.15fr; grid-template-rows: auto auto;
+  border: 2.5px solid var(--line); border-radius: 28px; background: color-mix(in srgb, var(--gold) 14%, var(--card));
+}
+.pit, .store {
+  appearance: none; margin: 0; padding: 0; position: relative; min-width: 0; box-sizing: border-box;
+  border: 2.5px solid var(--line); background: color-mix(in srgb, var(--paper) 70%, transparent); color: var(--ink);
+}
+.pit { aspect-ratio: 1; border-radius: 50%; cursor: pointer; }
+.pit[aria-disabled="true"] { cursor: default; }
+.pit:focus-visible { outline: 3px dashed var(--ink); outline-offset: 2px; }
+.pit.can { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ghost-c) 30%, transparent); }
+.pit.land { animation: landed .3s ease-out; }
+.pit.grab { animation: grab .6s ease-in-out; }
+.pit.nope { animation: nope .4s ease-in-out; }
+.store { grid-row: 1 / span 2; border-radius: 999px; }
+.store.st-r { grid-column: 1; } .store.st-b { grid-column: 8; }
+.store.st-b { border-color: var(--x); } .store.st-r { border-color: var(--o); }
+.store.land { animation: landed .3s ease-out; }
+.seeds { position: absolute; inset: 0; pointer-events: none; }
+.seed { position: absolute; width: 22%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); border: 1.5px solid color-mix(in srgb, var(--line) 60%, transparent); box-sizing: border-box; }
+.store .seed { width: 30%; }
+.seed.c0 { background: var(--x); } .seed.c1 { background: var(--o); } .seed.c2 { background: var(--gold); } .seed.c3 { background: var(--leaf); }
+.count { position: absolute; left: 50%; transform: translateX(-50%); font-family: var(--font-hand); font-size: clamp(.95rem, 4vw, 1.3rem); line-height: 1; color: var(--ink); background: var(--card); border-radius: 999px; padding: 1px 6px; pointer-events: none; }
+.row-r .count { top: -12px; } .row-b .count { bottom: -12px; }
+.store .count { top: 50%; transform: translate(-50%, -50%); font-size: clamp(1.2rem, 5vw, 1.7rem); padding: 2px 8px; }
+.side-label { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; text-align: center; margin: 0; }
+.side-label.b { color: var(--x); } .side-label.r { color: var(--o); }
+.mancala[data-turn="b"] { --ghost-c: var(--x); } .mancala[data-turn="r"] { --ghost-c: var(--o); }
+main.erasing .seed { opacity: 0; transition: opacity .3s; }
+@keyframes landed { 0%, 100% { transform: none; } 40% { transform: scale(1.12); } }
+@keyframes grab { 0%, 100% { background-color: transparent; } 30%, 70% { background-color: color-mix(in srgb, var(--o) 35%, transparent); } }
+</style>
+
+<main class="wide">
+  <div class="top">
+    <a class="back" href="./">← All games</a>
+    <h1><span>Mancala</span></h1>
+  </div>
+
+  <div class="score" aria-live="polite">
+    <div class="sb" id="score-b"><span class="lbl" id="lbl-b">Blue</span><span class="n" id="n-b">0</span></div>
+    <div class="sd"><span class="lbl">Draws</span><span class="n" id="n-d">0</span></div>
+    <div class="sr" id="score-r"><span class="lbl" id="lbl-r">Red</span><span class="n" id="n-r">0</span></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <p class="side-label r" id="label-r">Red’s side</p>
+  <div class="mancala" id="board" role="group" aria-label="Mancala board"></div>
+  <p class="side-label b" id="label-b">Blue’s side</p>
+  <div class="tally" id="tally" role="status"></div>
+
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Opponent">
+      <button id="mode-2p" type="button" aria-pressed="true">2 players</button>
+      <button id="mode-cpu" type="button" aria-pressed="false">vs computer</button>
+    </div>
+    <button class="btn sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <div class="level" id="level" hidden>
+      <div class="seg" role="group" aria-label="Computer level">
+        <button id="lvl-easy" type="button" aria-pressed="false">Easy</button>
+        <button id="lvl-medium" type="button" aria-pressed="true">Medium</button>
+        <button id="lvl-hard" type="button" aria-pressed="false">Hard</button>
+      </div>
+      <p class="level-note" id="level-note"></p>
+    </div>
+    <button class="btn reset" id="reset" type="button">Reset score</button>
+  </div>
+  <p class="hint">Tap one of the pits on your side. Its seeds are dropped one at a time into the next pits, going around the board to the right, and into your store (your big pit) on the way. If your last seed lands in your store, you go again. If it lands in an empty pit on your side, you capture it and all the seeds in the pit across from it. When one side has no seeds left, the other side keeps theirs, and whoever has more seeds in their store wins.</p>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="kit.js"></script>
+<script>
+(() => {
+  const K = window.Kit, $ = id => document.getElementById(id);
+  // Board: 0 to 5 are Blue's pits (bottom, left to right), 6 is Blue's store (right),
+  // 7 to 12 are Red's pits (top, right to left), 13 is Red's store (left).
+  const STORE = { b: 6, r: 13 }, PITS = { b: [0, 1, 2, 3, 4, 5], r: [7, 8, 9, 10, 11, 12] };
+  const other = p => p === 'b' ? 'r' : 'b';
+  const STEP = 170;
+  const startBoard = () => [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0];
+  const sideEmpty = (b, p) => PITS[p].every(i => !b[i]);
+
+  // ---- Rules ----
+  function sow(board, p, i) {
+    const b = board.slice(), path = [];
+    let n = b[i], k = i;
+    b[i] = 0;
+    while (n > 0) { k = (k + 1) % 14; if (k === STORE[other(p)]) continue; b[k]++; n--; path.push(k); }
+    const extra = k === STORE[p];
+    let capture = null;
+    if (!extra && PITS[p].includes(k) && b[k] === 1 && b[12 - k] > 0) {   // landed in an empty pit on your side
+      capture = { at: k, opp: 12 - k, n: b[12 - k] + 1 };
+      b[STORE[p]] += capture.n; b[k] = 0; b[12 - k] = 0;
+    }
+    let ended = false;
+    if (sideEmpty(b, 'b') || sideEmpty(b, 'r')) {   // the game ends: each side keeps what is left on it
+      ended = true;
+      for (const q of ['b', 'r']) for (const x of PITS[q]) { b[STORE[q]] += b[x]; b[x] = 0; }
+    }
+    return { b, path, extra, capture, ended };
+  }
+
+  // ---- Computer player (red) ----
+  function search(b, p, depth, alpha, beta) {
+    const diff = b[STORE[p]] - b[STORE[other(p)]];
+    if (depth === 0) return diff;
+    let best = -Infinity, any = false;
+    for (const i of PITS[p]) {
+      if (!b[i]) continue;
+      any = true;
+      const r = sow(b, p, i);
+      let s;
+      if (r.ended) s = (r.b[STORE[p]] - r.b[STORE[other(p)]]) * 100;
+      else if (r.extra) s = search(r.b, p, depth - 1, alpha, beta);
+      else s = -search(r.b, other(p), depth - 1, -beta, -alpha);
+      if (s > best) best = s;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    return any ? best : diff;
+  }
+  function cpuMove(S, level) {
+    const moves = PITS.r.filter(i => S.board[i]);
+    if (!moves.length) return null;
+    if (level === 'easy' || (level === 'medium' && Math.random() < 0.25)) return K.rand(moves);
+    let best = -Infinity, picks = [];
+    for (const i of moves) {
+      const r = sow(S.board, 'r', i);
+      let s;
+      if (level === 'medium') s = (r.b[13] - S.board[13]) + (r.extra ? 4 : 0) + (r.capture ? r.capture.n : 0) + Math.random() * 3;
+      else if (r.ended) s = (r.b[13] - r.b[6]) * 100;
+      else s = r.extra ? search(r.b, 'r', 7, -Infinity, Infinity) : -search(r.b, 'b', 7, -Infinity, Infinity);
+      if (s > best) { best = s; picks = [i]; } else if (s === best) picks.push(i);
+    }
+    return K.rand(picks);
+  }
+
+  // ---- The board ----
+  const boardEl = $('board'), cells = [];
+  const make = (i, cls, col, row) => {
+    const el = document.createElement(i === 6 || i === 13 ? 'div' : 'button');
+    el.className = cls;
+    if (el.tagName === 'BUTTON') { el.type = 'button'; el.addEventListener('click', () => tap(i)); }
+    if (col) el.style.gridColumn = col;
+    if (row) el.style.gridRow = row;
+    el.innerHTML = '<span class="seeds"></span><span class="count"></span>';
+    boardEl.appendChild(el);
+    cells[i] = el;
+  };
+  make(13, 'store st-r');
+  for (let c = 0; c < 6; c++) make(12 - c, 'pit row-r', c + 2, 1);
+  make(6, 'store st-b');
+  for (let c = 0; c < 6; c++) make(c, 'pit row-b', c + 2, 2);
+  const COLORS = Array.from({ length: 48 }, (_, k) => (k * 7 + 3) % 4);
+
+  function paintCell(i, n) {
+    const el = cells[i];
+    if (el.dataset.n === String(n)) return;
+    el.dataset.n = n;
+    const store = i === 6 || i === 13, shown = Math.min(n, store ? 24 : 12);
+    let dots = '';
+    for (let k = 0; k < shown; k++) {
+      const a = k * 2.4 + i, r = (store ? 7 : 5) * Math.sqrt(k);
+      const x = 50 + r * Math.cos(a) * (store ? 0.9 : 1), y = 50 + r * Math.sin(a) * (store ? 2.6 : 1);
+      dots += `<span class="seed c${COLORS[(k + i * 5) % 48]}" style="left:${x.toFixed(1)}%;top:${Math.min(92, Math.max(8, y)).toFixed(1)}%"></span>`;
+    }
+    el.querySelector('.seeds').innerHTML = dots;
+    el.querySelector('.count').textContent = n;
+  }
+  let shown = startBoard(), timers = [], animating = false;
+  const paintAll = b => b.forEach((n, i) => paintCell(i, n));
+  const bounce = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+
+  // Drop the seeds one by one, then show a capture and any end-of-game sweep.
+  function animateMove(m) {
+    timers.forEach(clearTimeout); timers = [];
+    if (K.reduceMotion()) { shown = m.after.slice(); paintAll(shown); return; }
+    animating = true;
+    shown = m.before.slice();
+    shown[m.from] = 0; paintAll(shown); bounce(cells[m.from], 'grab');
+    m.path.forEach((k, j) => timers.push(setTimeout(() => {
+      shown[k]++; paintCell(k, shown[k]); bounce(cells[k], 'land'); K.sfx('step');
+    }, (j + 1) * STEP)));
+    const t = (m.path.length + 1) * STEP;
+    if (m.capture) timers.push(setTimeout(() => { bounce(cells[m.capture.opp], 'grab'); bounce(cells[m.capture.at], 'grab'); K.sfx('capture'); }, t));
+    timers.push(setTimeout(() => { shown = m.after.slice(); paintAll(shown); animating = false; }, t + (m.capture ? 450 : 0)));
+  }
+  const moveTime = m => (m.path.length + 1) * STEP + (m.capture ? 450 : 0) + 250;
+
+  function draw(S, info) {
+    if (info.fresh) { timers.forEach(clearTimeout); animating = false; shown = S.board.slice(); paintAll(shown); }
+    if (info.last) animateMove(info.last);
+    else if (!animating) { shown = S.board.slice(); paintAll(shown); }
+    boardEl.dataset.turn = S.turn;
+    const cpu = S.mode === 'cpu';
+    $('label-r').textContent = cpu ? 'Computer’s side' : 'Red’s side';
+    $('label-b').textContent = cpu ? 'Your side' : 'Blue’s side';
+    for (const p of ['b', 'r']) for (const i of PITS[p]) {
+      const ok = info.human && p === S.turn && S.board[i] > 0;
+      cells[i].classList.toggle('can', ok);
+      cells[i].disabled = !!(S.over && !S.over.p);
+      cells[i].setAttribute('aria-disabled', String(!S.over && !ok));
+      cells[i].setAttribute('aria-label', `${G.NAME[p]} pit ${PITS[p].indexOf(i) + 1}: ${S.board[i]} seed${S.board[i] === 1 ? '' : 's'}`);
+    }
+    cells[6].setAttribute('aria-label', `Blue’s store: ${S.board[6]} seeds`);
+    cells[13].setAttribute('aria-label', `Red’s store: ${S.board[13]} seeds`);
+  }
+
+  function tap(i) {
+    if (!G.guard()) return;
+    const S = G.S;
+    if (!PITS[S.turn].includes(i)) { G.nope(cells[i]); G.say(`That’s ${S.mode === 'cpu' ? 'the computer’s' : G.NAME[other(S.turn)] + '’s'} side. Tap a pit on your side.`); return; }
+    if (!S.board[i]) { G.nope(cells[i]); G.say('That pit is empty. Pick one with seeds.'); return; }
+    G.play(i);
+  }
+
+  const G = K.game({
+    key: 'mancala-game-v1',
+    eraseMs: 400,
+    notes: {
+      easy: 'Easy: the computer picks any pit.',
+      medium: 'Medium: the computer likes extra turns and captures.',
+      hard: 'Hard: the computer thinks several moves ahead.'
+    },
+    setup(S) { S.board = startBoard(); S.moved = false; },
+    load(S, d) {
+      if (!Array.isArray(d.board) || d.board.length !== 14 || !d.board.every(n => Number.isInteger(n) && n >= 0)) return false;
+      if (d.board.reduce((a, n) => a + n, 0) !== 48) return false;
+      S.board = d.board.slice(); S.moved = !!d.moved;
+      return true;
+    },
+    draw,
+    apply(S, i, G) {
+      const p = S.turn, r = sow(S.board, p, i);
+      const m = { from: i, before: S.board.slice(), after: r.b.slice(), path: r.path, capture: r.capture };
+      S.board = r.b; S.moved = true;
+      K.sfx('pick');
+      const cpu = S.mode === 'cpu', me = cpu && p === 'b', them = cpu && p === 'r';
+      let note = '';
+      if (r.capture) note = me ? `You captured ${r.capture.n} seeds!` : them ? `The computer captured ${r.capture.n} seeds.` : `${G.NAME[p]} captured ${r.capture.n} seeds!`;
+      else if (r.extra && !r.ended) note = me ? 'Last seed in your store. Go again!' : them ? 'Last seed in its store. The computer goes again.' : `Last seed in the store. ${G.NAME[p]} goes again!`;
+      return { again: r.extra && !r.ended, last: m, wait: moveTime(m), note };
+    },
+    canMove: (S, p) => !sideEmpty(S.board, p),
+    result(S) {
+      if (!(sideEmpty(S.board, 'b') && sideEmpty(S.board, 'r'))) return null;
+      const b = S.board[6], r = S.board[13];
+      return { p: b > r ? 'b' : r > b ? 'r' : null };
+    },
+    fresh: S => !S.moved,
+    tally: S => ({ b: S.board[6], r: S.board[13], unit: 'In the store' }),
+    note: (S, G) => G.canAct() && !S.moved ? 'Tap a pit on your side to sow its seeds.' : '',
+    cpuMove,
+    cpuDelay: () => 750
+  });
+  G.start();
+})();
+</script>

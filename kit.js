@@ -169,6 +169,7 @@
       flash = r.note || '';
       busy = true;
       render(r.last);
+      save();   // keep the move even if the page reloads during its animation
       const done = () => {
         if (r.after) { const n = r.after(S); if (typeof n === 'string') flash = n; }
         const res = cfg.result(S);
